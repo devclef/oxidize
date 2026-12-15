@@ -7,7 +7,7 @@
     "test": "vitest"
   },
   "devDependencies": {
-    "vitest": "^5.0.5",
+    "vitest": "^5.1.2",
     "jsdom": "^31.2.0"
   },
   "overrides": {
