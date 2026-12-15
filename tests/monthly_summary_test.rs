@@ -879,8 +879,14 @@ mod tests {
         assert!((b.limit.unwrap() - 100.0).abs() < 1e-6);
         let expected_proj = 100.0 * days_in_month as f64 / days_elapsed as f64;
         assert!((b.projected.unwrap() - expected_proj).abs() < 1e-6);
-        // spent == limit is not "over"; projected > limit -> at risk
-        assert_eq!(b.status, "warning");
+        // spent == limit is not "over"; projected > limit -> at risk. On the
+        // last day of the month projected == limit, which is "ok".
+        let expected_status = if days_elapsed == days_in_month {
+            "ok"
+        } else {
+            "warning"
+        };
+        assert_eq!(b.status, expected_status);
 
         // Trend: only the current (last) month has data.
         assert_eq!(summary.trend_12m.labels.len(), 12);
