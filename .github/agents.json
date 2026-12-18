@@ -1,0 +1,27 @@
+{
+  "_comment": "Path ownership per role agent. Read by the pr-policy CI check, the scope-check stop hook, the dispatcher (to tell each run where it may write) and tools/agents/generate_agents.py. Paths no role owns (.kiro/**, .github/**, tools/**, scripts/check.sh, CLAUDE.md, AGENTS.md, Dockerfile, ...) are owner-only or unowned: an agent PR that touches them fails the policy check.",
+  "shared": [
+    "docs/src/**",
+    "README.md"
+  ],
+  "roles": {
+    "backend-dev": [
+      "src/**",
+      "tests/**",
+      "api_specs/**",
+      "Cargo.toml",
+      "Cargo.lock"
+    ],
+    "frontend-dev": [
+      "static/**",
+      "package.json",
+      "package-lock.json",
+      "vite.config.js"
+    ]
+  },
+  "exclude_from_size": [
+    "Cargo.lock",
+    "package-lock.json"
+  ],
+  "max_changed_lines": 1500
+}
