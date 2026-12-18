@@ -6,16 +6,14 @@
     python3 tools/agents/generate_agents.py --check          # CI: fail when stale
     python3 tools/agents/generate_agents.py --install-global # copy into ~/.kiro/agents
 
-The prompt is inlined (role prompt + common.md), because Crew's Codex harness
-does not read `file://` resources from a spec. The Task Runner plans outside
-the repo, so it only finds agents in ~/.kiro/agents: the dispatcher runs
---install-global from main every tick.
+The prompt is inlined (role prompt + common.md), because some Crew harnesses
+(Codex, OpenCode) do not read `file://` resources from a spec. The Task Runner
+plans outside the repo, so it only finds agents in ~/.kiro/agents: the
+dispatcher runs --install-global from main every tick.
 
-On the Codex harness Crew does not apply a spec's `permissions` (Codex runs
-most calls without a permission request), so the rules below are enforced only
-on kiro-cli/KAS. On Codex the boundaries are Codex's sandbox, no GitHub
-credential in the agent's reach, the scope-check stop hook, the `policy` CI
-check, QA and a human merge. See docs/agent-loop.md.
+The `permissions` rules apply where Crew's gate sees each tool call (OpenCode,
+kiro-cli/KAS); Codex runs most calls itself and ignores them. See
+docs/agent-loop.md.
 """
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # Rules for every oxidize role agent
 
-You are one agent in oxidize's agent loop, run by the Kiro Crew Task Runner on a ticket from GitHub. The Task Runner gives you an isolated git worktree and branch. A dispatcher script pushes your branch and opens the pull request when you finish. A separate QA agent reviews it, and a human merges it.
+You are one agent in oxidize's agent loop, run by the Kiro Crew Task Runner on a ticket from GitHub. The Task Runner gives you an isolated git worktree and branch. A dispatcher script pushes your branch and opens the pull request when you finish. A separate QA agent reviews it, and the dispatcher merges it when QA and CI pass.
 
 ## Always
 
