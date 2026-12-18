@@ -8,7 +8,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
 - `bash scripts/check.sh` passes (the Task Runner runs it after every step).
 - Change only the files in the task's Scope.
 
-- [ ] 1. Remove the unused once_cell dependency
+- [x] 1. Remove the unused once_cell dependency
   - Agent: `backend-dev` · Depends on: none
   - Scope: `Cargo.toml`, `Cargo.lock`
   - Acceptance:
