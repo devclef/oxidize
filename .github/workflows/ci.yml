@@ -156,12 +156,28 @@ jobs:
       - name: Build docs
         run: mdbook build docs/
 
+  agent-loop:
+    name: Agent Loop Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Agent files match .github/agents.json
+        run: python3 tools/agents/generate_agents.py --check
+
+      - name: Dispatcher, spec-sync, policy and hook tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m unittest discover -s tools/dispatcher/tests -q
+
   # Single required check for branch protection: green only when every job
   # above passed (a skipped or cancelled job counts as a failure)
   ci-ok:
     name: CI OK
     if: always()
-    needs: [backend-tests, frontend-tests, clippy, fmt, build, docker, docs]
+    needs: [backend-tests, frontend-tests, clippy, fmt, build, docker, docs, agent-loop]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
