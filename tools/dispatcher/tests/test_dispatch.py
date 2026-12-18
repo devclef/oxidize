@@ -1616,5 +1616,23 @@ class AgentNotes(unittest.TestCase):
         self.assertIn("never name `~/kiro/oxidize-crew/qa`", d.WORKTREE_RULE)
 
 
+
+class CheckRunsPath(unittest.TestCase):
+    def test_required_check_names_are_url_encoded(self):
+        self.assertEqual(d.check_runs_path("abc", "CI OK"), "/commits/abc/check-runs?check_name=CI%20OK")
+        for name in d.REQUIRED_CHECKS:
+            path = d.check_runs_path("abc", name)
+            self.assertNotRegex(path, r"[\s\x00-\x1f]")
+
+    def test_ci_state_requests_encoded_names(self):
+        from unittest import mock
+        gh = d.GitHub("tok")
+        with mock.patch.object(gh, "call", return_value={"check_runs": []}) as call:
+            gh.ci_state("abc")
+        paths = [c.args[1] for c in call.call_args_list]
+        self.assertIn("/repos/devclef/oxidize/commits/abc/check-runs?check_name=CI%20OK", paths)
+        self.assertTrue(all(" " not in p for p in paths))
+
+
 if __name__ == "__main__":
     unittest.main()
