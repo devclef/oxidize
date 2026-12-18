@@ -1,9 +1,10 @@
 # The oxidize agent loop
 
 Small, well-specified work on oxidize can be done by role agents running in
-[Kiro Crew](https://kiro.dev/docs/crew.md) on the local model, with a human
-merging every PR. This page is the runbook. (The design is ported from the
-Revenant project's loop and adapted to Crew's Codex harness.)
+[Kiro Crew](https://kiro.dev/docs/crew.md) on the local model (OpenCode
+harness), end to end: the dispatcher merges what passes QA and CI, and only
+work that keeps failing comes back to a human. This page is the runbook. (The
+design is ported from the Revenant project's loop.)
 
 ## Pieces
 
@@ -25,8 +26,8 @@ issue: status:ready + agent:<role>, dependencies closed
        (plan → steps; scripts/check.sh after each step; scope-check hook on stop)
        └─ run passes: dispatcher pushes agent/<role>/issue-N, opens PR "Closes #N", label needs-qa
             └─ CI OK + policy green → Task Runner as qa on the PR head → .qa/verdict.json
-                 ├─ pass → status:qa-passed → "ready for a human merge" comment + Crew notification
-                 │         → you review and merge → issue closes → spec-sync ticks the task
+                 ├─ pass → status:qa-passed → dispatcher squash-merges once CI OK + policy are green
+                 │         → closes the issue as completed → spec-sync ticks the task
                  └─ fail (or CI failed) → status:changes-requested → fix run as <role> → back to needs-qa
                       (after 3 fix runs: status:blocked, needs a human)
 ```
@@ -34,28 +35,31 @@ issue: status:ready + agent:<role>, dependencies closed
 One Task Runner run at a time across dev, fix and QA (`OXIDIZE_MAX_DEV_RUNS`,
 default 1), which also matches the local model server's single slot.
 
-The dispatcher never merges unless `OXIDIZE_AUTO_MERGE=1` is set in its
-environment. Leave it off.
+The dispatcher merges a PR itself once QA passed and `CI OK` and `policy` are
+green. You are only pulled in when something keeps failing: after 3 fix runs,
+a run that fails outright, or a merge conflict, the item is labelled
+`status:blocked` and Crew notifies you. Set `OXIDIZE_AUTO_MERGE=0` in the
+dispatcher's environment to have it announce ready PRs for you to merge instead.
 
 ## What keeps an agent in its lane
 
-Crew runs these agents on the Codex harness. On Codex, Crew does not apply an
-agent spec's `permissions` or `toolsSettings`, and fires no `preToolUse` hooks:
-Codex runs most tool calls itself. The `permissions` block in the generated
-specs only takes effect if you switch the agents to kiro-cli. The boundaries
-that do hold:
+Crew runs these agents on the OpenCode harness, where Crew's gate sees every
+tool call and its deny rules apply (on Codex it would not apply a spec's
+`permissions`). With `agent.dangerously_skip_permissions` on, nothing asks for
+approval, but deny rules still run first. The boundaries:
 
 1. **No credentials.** The agents have no GitHub token: it lives in Crew's
    secrets vault and is granted to the dispatcher cron only. Nothing an agent
    writes reaches GitHub except through the dispatcher's push of its branch.
-2. **Codex's sandbox.** Commands run inside Crew's sandbox, which masks
+2. **Crew's sandbox.** Commands run inside Crew's sandbox, which masks
    credential folders.
 3. **scope-check stop hook.** When a dev agent finishes, `tools/hooks/scope-check.py`
    checks the changed files against `.github/agents.json` and sends the agent
    back once to fix it.
 4. **`policy` CI check.** The same ownership and size rules, run from `main`'s
    copy of the code on every PR, so an agent cannot edit its way past them.
-5. **QA, then you.** An independent QA run, then a human merge.
+5. **QA and the checks.** An independent QA run and green `CI OK` + `policy`
+   before the dispatcher merges; anything that keeps failing waits for you.
 
 ## One-time setup
 
@@ -108,7 +112,7 @@ The dispatcher keeps two clones of its own under `~/kiro/oxidize-crew/`
    frontend one depending on the backend one.
 2. Merge the spec to `main` (label the PR `owner`). Spec sync opens the issues.
 3. Watch the runs in Crew's **Task Runner** page and the labels on GitHub.
-4. Review and merge PRs when the dispatcher says they are ready.
+4. Step in when Crew notifies you that an item is `status:blocked`.
 
 A one-off issue works too: use the **Agent task** issue template and add one
 `agent:<role>` label.

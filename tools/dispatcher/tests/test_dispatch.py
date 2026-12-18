@@ -566,8 +566,8 @@ class CloseHumanMerged(unittest.TestCase):
 
 
 class HumanMerge(unittest.TestCase):
-    """Default mode (AUTO_MERGE off): a PR that passed QA with green checks is announced
-    once per head commit for a human to merge; the dispatcher never merges it."""
+    """Opt-out mode (OXIDIZE_AUTO_MERGE=0): a PR that passed QA with green checks is
+    announced once per head commit for a human to merge; the dispatcher never merges it."""
 
     def setUp(self):
         from unittest import mock
@@ -575,12 +575,12 @@ class HumanMerge(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def test_auto_merge_is_off_unless_the_env_says_1(self):
+    def test_auto_merge_is_on_unless_the_env_says_0(self):
         import importlib.util
         import os
         from unittest import mock
-        for env, expected in ({}, False), ({"OXIDIZE_AUTO_MERGE": "0"}, False), \
-                ({"OXIDIZE_AUTO_MERGE": "true"}, False), ({"OXIDIZE_AUTO_MERGE": "1"}, True):
+        for env, expected in ({}, True), ({"OXIDIZE_AUTO_MERGE": "0"}, False), \
+                ({"OXIDIZE_AUTO_MERGE": "true"}, True), ({"OXIDIZE_AUTO_MERGE": "1"}, True):
             with mock.patch.dict(os.environ, env), mock.patch.dict(sys.modules):
                 if "OXIDIZE_AUTO_MERGE" not in env:
                     os.environ.pop("OXIDIZE_AUTO_MERGE", None)

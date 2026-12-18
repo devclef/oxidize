@@ -3,8 +3,8 @@
 Adapted from the Revenant dispatcher. Each tick it:
   1. finishes dev runs: pushes the run branch and opens or updates the PR
   2. finishes QA runs: reads .qa/verdict.json and labels the PR
-  3. once QA passed and the required checks are green, asks a human to merge
-     (or merges itself when OXIDIZE_AUTO_MERGE=1)
+  3. squash-merges PRs that passed QA once the required checks are green
+     (or only asks a human to merge when OXIDIZE_AUTO_MERGE=0)
   4. starts QA on PRs labelled needs-qa whose CI is green
   5. starts fix runs on PRs with changes requested (CI or QA)
   6. claims one ready, unblocked issue and starts a dev run, when no Task
@@ -48,8 +48,10 @@ QA_CLONE = HOME / "qa"
 ROLES = ("backend-dev", "frontend-dev")
 # All Task Runner runs, dev + fix + QA. The local model server has one slot, so 1.
 MAX_DEV_RUNS = int(os.environ.get("OXIDIZE_MAX_DEV_RUNS", "1"))
-# Off by default: a PR that passed QA and CI waits for a human to merge it.
-AUTO_MERGE = os.environ.get("OXIDIZE_AUTO_MERGE", "") == "1"
+# On by default: a PR that passed QA with green required checks is merged. A PR
+# that keeps failing (MAX_FIX_ATTEMPTS fix runs) is blocked for a human instead.
+# OXIDIZE_AUTO_MERGE=0 switches to announcing ready PRs for a human to merge.
+AUTO_MERGE = os.environ.get("OXIDIZE_AUTO_MERGE", "1") != "0"
 MAX_FIX_ATTEMPTS = 3
 # A run that died in the Task Runner itself, before the agent did any work, is started
 # again this many times per issue before a human is asked. "Failed to decompose spec
