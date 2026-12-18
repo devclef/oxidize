@@ -6,6 +6,9 @@
 /// - route registration in main.rs
 /// - end-to-end: disabled features 404 with nav links hidden, PATCH
 ///   toggles features on/off (pages served again, nav links restored)
+/// - end-to-end token handling: the Firefly token is never returned, an
+///   unrelated or empty PATCH keeps the saved token, firefly_token_clear
+///   reverts to the env token, and test-firefly uses the effective token
 #[cfg(test)]
 mod tests {
     use actix_web::test as awt;
@@ -19,7 +22,9 @@ mod tests {
     use oxidize::handlers::index::index;
     use oxidize::handlers::reimbursement::{get_reimbursements_summary_api, reimbursements_page};
     use oxidize::handlers::sankey::{get_sankey_flows, sankey_page};
-    use oxidize::handlers::settings::{get_settings_api, settings_page, update_settings_api};
+    use oxidize::handlers::settings::{
+        get_settings_api, settings_page, test_firefly_api, update_settings_api,
+    };
     use oxidize::handlers::summary::{get_month_summary_api, summary_page};
     use oxidize::handlers::{strip_nav_link, strip_summary_nav};
     use oxidize::models::settings::SettingsResponse;
@@ -64,6 +69,7 @@ mod tests {
                     .service(settings_page)
                     .service(get_settings_api)
                     .service(update_settings_api)
+                    .service(test_firefly_api)
                     .service(summary_page)
                     .service(get_month_summary_api)
                     .service(sankey_page)
@@ -500,6 +506,8 @@ mod tests {
     /// never mutated by parallel tests.
     #[tokio::test]
     async fn test_feature_gating_end_to_end() {
+        // Mocked Firefly III for the test-firefly acceptance steps below.
+        let mut server = mockito::Server::new_async().await;
         let service = build_service!();
 
         // Start from the default state: monthly summary disabled, all other
@@ -1043,6 +1051,253 @@ mod tests {
             body["firefly_token_hint"].is_null(),
             "the saved token is gone: no hint for the env token"
         );
+
+        // 8) Acceptance (R1.1, R1.2, R1.3): the saved token never leaves
+        //    the server, unrelated PATCHes keep it, and test-firefly uses
+        //    it without the browser ever seeing it.
+        let saved_token = "saved_token_9f3k";
+
+        // (a) Saving a token of 12+ characters: the PATCH response and a
+        //     later GET carry no firefly_token key and the token string
+        //     appears nowhere in the raw bodies; only the metadata is
+        //     reported (set + last 4 characters).
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::patch()
+                .uri("/api/settings")
+                .insert_header(("content-type", "application/json"))
+                .set_payload(json!({ "firefly_token": saved_token }).to_string())
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let raw = awt::read_body(resp).await;
+        let text = String::from_utf8(raw.to_vec()).unwrap();
+        assert!(
+            !text.contains(saved_token),
+            "the PATCH response must not contain the saved token string anywhere"
+        );
+        let body: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(
+            body.get("firefly_token").is_none(),
+            "the PATCH response must not return the Firefly token"
+        );
+        assert_eq!(body["firefly_token_set"], json!(true));
+        assert_eq!(
+            body["firefly_token_hint"],
+            json!("9f3k"),
+            "the hint is the last 4 characters of the saved token"
+        );
+
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::get().uri("/api/settings").to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let raw = awt::read_body(resp).await;
+        let text = String::from_utf8(raw.to_vec()).unwrap();
+        assert!(
+            !text.contains(saved_token),
+            "the GET response must not contain the saved token string anywhere"
+        );
+        let body: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(
+            body.get("firefly_token").is_none(),
+            "the GET response must not return the Firefly token"
+        );
+        assert_eq!(body["firefly_token_set"], json!(true));
+        assert_eq!(body["firefly_token_hint"], json!("9f3k"));
+
+        // test-firefly without a token key tests the saved token: the mock
+        // only answers when the Authorization header carries it, proving
+        // the server fills it in from the saved settings.
+        let m_saved = server
+            .mock("GET", "/v1/accounts")
+            .match_query(mockito::Matcher::Any)
+            .match_header(
+                "authorization",
+                mockito::Matcher::Exact(format!("Bearer {}", saved_token)),
+            )
+            .with_status(200)
+            .with_header("content-type", "application/json")
+            .with_body(r#"{"data": []}"#)
+            .create_async()
+            .await;
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::post()
+                .uri("/api/settings/test-firefly")
+                .insert_header(("content-type", "application/json"))
+                .set_payload(json!({ "url": server.url() }).to_string())
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let body: serde_json::Value = awt::read_body_json(resp).await;
+        assert_eq!(
+            body["ok"],
+            json!(true),
+            "the saved token must pass the connection test: {}",
+            body
+        );
+        m_saved.assert();
+
+        // An empty token key behaves the same: the settings page loads the
+        // token field empty, so the saved token is what gets tested.
+        let m_saved_empty = server
+            .mock("GET", "/v1/accounts")
+            .match_query(mockito::Matcher::Any)
+            .match_header(
+                "authorization",
+                mockito::Matcher::Exact(format!("Bearer {}", saved_token)),
+            )
+            .with_status(200)
+            .with_header("content-type", "application/json")
+            .with_body(r#"{"data": []}"#)
+            .create_async()
+            .await;
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::post()
+                .uri("/api/settings/test-firefly")
+                .insert_header(("content-type", "application/json"))
+                .set_payload(json!({ "url": server.url(), "token": "" }).to_string())
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let body: serde_json::Value = awt::read_body_json(resp).await;
+        assert_eq!(
+            body["ok"],
+            json!(true),
+            "an empty token must fall back to the saved token: {}",
+            body
+        );
+        m_saved_empty.assert();
+
+        // (c) A PATCH that changes another setting and omits firefly_token
+        //     leaves the saved token unchanged.
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::patch()
+                .uri("/api/settings")
+                .insert_header(("content-type", "application/json"))
+                .set_payload(json!({ "cache_ttl": 600 }).to_string())
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let body: serde_json::Value = awt::read_body_json(resp).await;
+        assert_eq!(body["cache_ttl"], json!(600));
+        assert!(body.get("firefly_token").is_none());
+        assert_eq!(body["firefly_token_set"], json!(true));
+        assert_eq!(
+            body["firefly_token_hint"],
+            json!("9f3k"),
+            "an unrelated PATCH must not touch the saved token"
+        );
+
+        // (d) An empty firefly_token leaves the saved token unchanged.
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::patch()
+                .uri("/api/settings")
+                .insert_header(("content-type", "application/json"))
+                .set_payload(json!({ "firefly_token": "" }).to_string())
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let raw = awt::read_body(resp).await;
+        let text = String::from_utf8(raw.to_vec()).unwrap();
+        assert!(
+            !text.contains(saved_token),
+            "the PATCH response must not contain the saved token string anywhere"
+        );
+        let body: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(body.get("firefly_token").is_none());
+        assert_eq!(body["firefly_token_set"], json!(true));
+        assert_eq!(
+            body["firefly_token_hint"],
+            json!("9f3k"),
+            "an empty firefly_token must leave the saved token unchanged"
+        );
+
+        // (e) firefly_token_clear reverts to the env token: the hint goes
+        //     back to null ("test_token" is under 12 characters).
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::patch()
+                .uri("/api/settings")
+                .insert_header(("content-type", "application/json"))
+                .set_payload(json!({ "firefly_token_clear": true }).to_string())
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let raw = awt::read_body(resp).await;
+        let text = String::from_utf8(raw.to_vec()).unwrap();
+        assert!(
+            !text.contains(saved_token),
+            "the PATCH response must not contain the saved token string anywhere"
+        );
+        let body: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(body.get("firefly_token").is_none());
+        assert_eq!(body["firefly_token_set"], json!(true));
+        assert!(
+            body["firefly_token_hint"].is_null(),
+            "the env token is in effect after the clear"
+        );
+
+        // (b) With no saved token, the env token is never returned either:
+        //     no firefly_token key, the env token string appears nowhere
+        //     in the raw body, and there is no hint (under 12 characters).
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::get().uri("/api/settings").to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let raw = awt::read_body(resp).await;
+        let text = String::from_utf8(raw.to_vec()).unwrap();
+        assert!(
+            !text.contains("test_token"),
+            "the env token must not appear anywhere in the GET response"
+        );
+        let body: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(body.get("firefly_token").is_none());
+        assert_eq!(body["firefly_token_set"], json!(true));
+        assert!(body["firefly_token_hint"].is_null());
+
+        // test-firefly with no saved token falls back to the env token.
+        let m_env = server
+            .mock("GET", "/v1/accounts")
+            .match_query(mockito::Matcher::Any)
+            .match_header("authorization", "Bearer test_token")
+            .with_status(200)
+            .with_header("content-type", "application/json")
+            .with_body(r#"{"data": []}"#)
+            .create_async()
+            .await;
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::post()
+                .uri("/api/settings/test-firefly")
+                .insert_header(("content-type", "application/json"))
+                .set_payload(json!({ "url": server.url() }).to_string())
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let body: serde_json::Value = awt::read_body_json(resp).await;
+        assert_eq!(
+            body["ok"],
+            json!(true),
+            "the env token must pass the connection test: {}",
+            body
+        );
+        m_env.assert();
 
         // The effective config (what the client + pages actually use)
         // reflects the saved override.
