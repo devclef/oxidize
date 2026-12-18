@@ -30,6 +30,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -561,6 +562,11 @@ def resumed_agent_problem(run: dict | None, resumed: bool, role: str) -> str | N
     return f"was resumed {shown}, not `{role}`"
 
 
+def check_runs_path(sha: str, name: str) -> str:
+    """Check-runs query for one check. The name is URL-encoded: "CI OK" has a space."""
+    return f"/commits/{sha}/check-runs?check_name={urllib.parse.quote(name, safe='')}"
+
+
 def check_state(runs: list[dict]) -> str:
     """State of one named check from its check runs (newest wins)."""
     if not runs:
@@ -877,7 +883,7 @@ class GitHub:
         """success / failure / pending across the required checks on a commit."""
         states = []
         for name in REQUIRED_CHECKS:
-            runs = self.call("GET", self.r(f"/commits/{sha}/check-runs?check_name={name}"))
+            runs = self.call("GET", self.r(check_runs_path(sha, name)))
             states.append(check_state(runs.get("check_runs", [])))
         if "failure" in states:
             return "failure"
@@ -888,7 +894,7 @@ class GitHub:
         logs, because its own annotation is only "exit code 1"."""
         out = []
         for name in REQUIRED_CHECKS:
-            runs = self.call("GET", self.r(f"/commits/{sha}/check-runs?check_name={name}")).get("check_runs", [])
+            runs = self.call("GET", self.r(check_runs_path(sha, name))).get("check_runs", [])
             if check_state(runs) != "failure":
                 continue
             latest = max(runs, key=lambda c: c.get("started_at") or "")
