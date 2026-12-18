@@ -16,7 +16,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - `cargo build --locked` and `cargo test --locked` pass with the updated `Cargo.lock`.
   - _Requirements: R2.1_
 
-- [ ] 2. Add a SQLite busy timeout and WAL mode
+- [x] 2. Add a SQLite busy timeout and WAL mode
   - Agent: `backend-dev` · Depends on: 1
   - Scope: `src/storage/mod.rs`, one new test file under `tests/`
   - Acceptance:
