@@ -1,0 +1,13 @@
+[
+  {"name": "agent:backend-dev", "color": "5319e7", "description": "Worked by the backend-dev agent"},
+  {"name": "agent:frontend-dev", "color": "5319e7", "description": "Worked by the frontend-dev agent"},
+  {"name": "status:ready", "color": "0e8a16", "description": "Ready to be claimed once dependencies are closed"},
+  {"name": "status:in-progress", "color": "fbca04", "description": "Claimed; a Task Runner run is working on it"},
+  {"name": "status:in-review", "color": "1d76db", "description": "PR open, waiting for CI, QA and a human merge"},
+  {"name": "status:blocked", "color": "b60205", "description": "Needs a human: run failed or retries exhausted"},
+  {"name": "needs-qa", "color": "d93f0b", "description": "PR waiting for QA review"},
+  {"name": "status:qa-running", "color": "c5def5", "description": "QA agent is reviewing this PR"},
+  {"name": "status:qa-passed", "color": "0e8a16", "description": "QA approved; ready for a human merge once checks are green"},
+  {"name": "status:changes-requested", "color": "e99695", "description": "QA or CI failed; a fix run is working on it"},
+  {"name": "owner", "color": "000000", "description": "Owner change; exempt from agent path policy"}
+]
