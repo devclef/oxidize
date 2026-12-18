@@ -1,6 +1,7 @@
 use rusqlite::{params, Connection};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use crate::models::dashboard::Dashboard;
 use crate::models::group::Group;
@@ -11,6 +12,14 @@ use crate::models::Widget;
 
 static DATA_DIR: OnceLock<String> = OnceLock::new();
 
+/// Open a SQLite connection with a 5s busy timeout, so concurrent writers
+/// wait for a lock instead of failing at once with SQLITE_BUSY.
+fn open_connection(path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(Duration::from_secs(5))?;
+    Ok(conn)
+}
+
 pub fn init_data_dir(dir: String) {
     let db_path = PathBuf::from(&dir).join("oxidize.db");
 
@@ -20,7 +29,7 @@ pub fn init_data_dir(dir: String) {
     }
 
     // Initialize the database
-    let conn = Connection::open(&db_path).expect("Failed to open database");
+    let conn = open_connection(&db_path).expect("Failed to open database");
     init_db(&conn);
     seed_default_dashboard(&conn);
 
@@ -42,7 +51,7 @@ where
     F: FnOnce(&Connection) -> R,
 {
     let db_path = PathBuf::from(DATA_DIR.get()?.as_str()).join("oxidize.db");
-    let conn = Connection::open(&db_path).ok()?;
+    let conn = open_connection(&db_path).ok()?;
     // Checkpoint WAL so this connection sees writes from previous connections.
     // Important for test isolation where each operation opens a fresh connection.
     let _ = conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE)");
@@ -297,7 +306,8 @@ where
     F: FnOnce(&Connection) -> Result<R, String>,
 {
     let db_path = get_db_path();
-    let conn = Connection::open(&db_path).map_err(|e| format!("Failed to open database: {}", e))?;
+    let conn = open_connection(Path::new(&db_path))
+        .map_err(|e| format!("Failed to open database: {}", e))?;
     f(&conn)
 }
 
