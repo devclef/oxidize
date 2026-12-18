@@ -59,6 +59,8 @@ where
 }
 
 fn init_db(conn: &Connection) {
+    let _ = conn.execute_batch("PRAGMA journal_mode=WAL;");
+
     // Create widgets table
     conn.execute(
         "CREATE TABLE IF NOT EXISTS widgets (
