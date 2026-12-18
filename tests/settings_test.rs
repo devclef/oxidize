@@ -22,6 +22,7 @@ mod tests {
     use oxidize::handlers::settings::{get_settings_api, settings_page, update_settings_api};
     use oxidize::handlers::summary::{get_month_summary_api, summary_page};
     use oxidize::handlers::{strip_nav_link, strip_summary_nav};
+    use oxidize::models::settings::SettingsResponse;
     use oxidize::models::{Settings, SettingsUpdate};
     use oxidize::storage::Storage;
     use serde_json::json;
@@ -125,6 +126,117 @@ mod tests {
             s.reimbursements_enabled,
             "unprovided fields must stay untouched"
         );
+    }
+
+    #[test]
+    fn test_settings_update_token_missing_or_empty_keeps_saved_token() {
+        let mut s = Settings {
+            firefly_token: Some("fake_saved_token_9999".to_string()),
+            ..Default::default()
+        };
+
+        // A missing firefly_token key leaves the saved token unchanged.
+        SettingsUpdate::default().apply(&mut s);
+        assert_eq!(s.firefly_token.as_deref(), Some("fake_saved_token_9999"));
+
+        // An empty (or whitespace-only) value also leaves it unchanged:
+        // the settings page loads the token field empty, so saving other
+        // settings must not wipe the token.
+        for value in ["", "   "] {
+            SettingsUpdate {
+                firefly_token: Some(value.to_string()),
+                ..Default::default()
+            }
+            .apply(&mut s);
+            assert_eq!(
+                s.firefly_token.as_deref(),
+                Some("fake_saved_token_9999"),
+                "an empty firefly_token must not clear the saved token"
+            );
+        }
+    }
+
+    #[test]
+    fn test_settings_update_token_set_and_clear() {
+        let mut s = Settings {
+            firefly_token: Some("fake_saved_token_9999".to_string()),
+            ..Default::default()
+        };
+
+        // A non-empty value is trimmed and saved.
+        SettingsUpdate {
+            firefly_token: Some("  fake_new_token_5678  ".to_string()),
+            ..Default::default()
+        }
+        .apply(&mut s);
+        assert_eq!(s.firefly_token.as_deref(), Some("fake_new_token_5678"));
+
+        // firefly_token_clear: false changes nothing.
+        SettingsUpdate {
+            firefly_token_clear: Some(false),
+            ..Default::default()
+        }
+        .apply(&mut s);
+        assert_eq!(s.firefly_token.as_deref(), Some("fake_new_token_5678"));
+
+        // firefly_token_clear: true reverts to the env value (not saved).
+        SettingsUpdate {
+            firefly_token_clear: Some(true),
+            ..Default::default()
+        }
+        .apply(&mut s);
+        assert_eq!(s.firefly_token, None);
+    }
+
+    #[test]
+    fn test_settings_response_token_set_and_hint() {
+        let mut config = make_test_config();
+
+        // Unset everywhere: no token in effect.
+        config.firefly_token = String::new();
+        let resp = SettingsResponse::new(&Settings::default(), &config);
+        assert!(!resp.firefly_token_set);
+        assert_eq!(resp.firefly_token_hint, None);
+
+        // Saved token under 12 characters: set, but no hint.
+        let saved = Settings {
+            firefly_token: Some("short_fake".to_string()),
+            ..Default::default()
+        };
+        let resp = SettingsResponse::new(&saved, &config);
+        assert!(resp.firefly_token_set);
+        assert_eq!(resp.firefly_token_hint, None);
+
+        // Saved token of 12+ characters: hint = last 4 characters.
+        let saved = Settings {
+            firefly_token: Some("fake_saved_token_1234".to_string()),
+            ..Default::default()
+        };
+        let resp = SettingsResponse::new(&saved, &config);
+        assert!(resp.firefly_token_set);
+        assert_eq!(resp.firefly_token_hint.as_deref(), Some("1234"));
+
+        // Exactly 12 characters still gets a hint.
+        let saved = Settings {
+            firefly_token: Some("abcdefghijkl".to_string()),
+            ..Default::default()
+        };
+        let resp = SettingsResponse::new(&saved, &config);
+        assert_eq!(resp.firefly_token_hint.as_deref(), Some("ijkl"));
+
+        // With no saved token, the env token drives set/hint ...
+        config.firefly_token = "fake_env_token_9999".to_string();
+        let resp = SettingsResponse::new(&Settings::default(), &config);
+        assert!(resp.firefly_token_set);
+        assert_eq!(resp.firefly_token_hint.as_deref(), Some("9999"));
+
+        // ... and the serialised response never contains the token itself.
+        let text = serde_json::to_string(&resp).unwrap();
+        assert!(!text.contains("fake_env_token_9999"));
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(value.get("firefly_token").is_none());
+        assert_eq!(value["firefly_token_set"], json!(true));
+        assert_eq!(value["firefly_token_hint"], json!("9999"));
     }
 
     #[test]
@@ -412,6 +524,23 @@ mod tests {
         assert_eq!(body["reimbursements_enabled"], json!(true));
         assert_eq!(body["budget_comparison_enabled"], json!(true));
         assert_eq!(body["avg_cost_enabled"], json!(true));
+
+        // The Firefly token never leaves the server: no `firefly_token`
+        // key, only the set/hint metadata. The env token ("test_token")
+        // counts as set but is too short for a hint.
+        assert!(
+            body.get("firefly_token").is_none(),
+            "the API must not return the Firefly token"
+        );
+        assert_eq!(
+            body["firefly_token_set"],
+            json!(true),
+            "the env token counts as set"
+        );
+        assert!(
+            body["firefly_token_hint"].is_null(),
+            "the 10-character env token is too short for a hint"
+        );
 
         let resp = awt::call_service(
             &service,
@@ -720,8 +849,10 @@ mod tests {
         assert!(html.contains("Avg Cost</a>"));
 
         // 7) Env-moved settings: the Firefly connection can be overridden
-        //    from the settings page and reverts to the env value when
-        //    cleared.
+        //    from the settings page. The saved token is at least 12
+        //    characters so its hint ("9999") can later prove the revert
+        //    to the env value.
+        let saved_token = "fake_saved_token_9999";
         let resp = awt::call_service(
             &service,
             awt::TestRequest::patch()
@@ -730,7 +861,7 @@ mod tests {
                 .set_payload(
                     json!({
                         "firefly_url": "https://firefly.example.com/api",
-                        "firefly_token": "page_token"
+                        "firefly_token": saved_token
                     })
                     .to_string(),
                 )
@@ -738,17 +869,46 @@ mod tests {
         )
         .await;
         assert_eq!(resp.status(), 200);
-        let body: serde_json::Value = awt::read_body_json(resp).await;
+        let raw = awt::read_body(resp).await;
+        let text = String::from_utf8(raw.to_vec()).unwrap();
+        assert!(
+            !text.contains(saved_token),
+            "the PATCH response must not contain the token string anywhere"
+        );
+        let body: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(
             body["firefly_url"],
             json!("https://firefly.example.com/api")
         );
-        assert_eq!(body["firefly_token"], json!("page_token"));
+        assert!(
+            body.get("firefly_token").is_none(),
+            "the PATCH response must not return the Firefly token"
+        );
+        assert_eq!(body["firefly_token_set"], json!(true));
+        assert_eq!(body["firefly_token_hint"], json!("9999"));
 
         // The response also carries the form metadata.
         assert!(body["account_type_options"].as_array().unwrap().len() == 5);
         assert_eq!(body["server"]["host"], json!("127.0.0.1"));
         assert_eq!(body["server"]["port"], json!(8080));
+
+        // GET /api/settings hides the saved token the same way.
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::get().uri("/api/settings").to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let raw = awt::read_body(resp).await;
+        let text = String::from_utf8(raw.to_vec()).unwrap();
+        assert!(
+            !text.contains(saved_token),
+            "the GET response must not contain the token string anywhere"
+        );
+        let body: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(body.get("firefly_token").is_none());
+        assert_eq!(body["firefly_token_set"], json!(true));
+        assert_eq!(body["firefly_token_hint"], json!("9999"));
 
         // Invalid URLs and unknown account types are rejected.
         let resp = awt::call_service(
@@ -835,20 +995,54 @@ mod tests {
         let body: serde_json::Value = awt::read_body_json(resp).await;
         assert_eq!(body["cache_ttl"], json!(300));
 
-        // Clearing the Firefly fields reverts to the env defaults.
+        // An empty firefly_token no longer clears the saved token: saving
+        // other settings (the page loads the token field empty) must not
+        // wipe it.
         let resp = awt::call_service(
             &service,
             awt::TestRequest::patch()
                 .uri("/api/settings")
                 .insert_header(("content-type", "application/json"))
-                .set_payload(json!({ "firefly_url": "", "firefly_token": "" }).to_string())
+                .set_payload(json!({ "firefly_token": "" }).to_string())
+                .to_request(),
+        )
+        .await;
+        assert_eq!(resp.status(), 200);
+        let body: serde_json::Value = awt::read_body_json(resp).await;
+        assert!(body.get("firefly_token").is_none());
+        assert_eq!(body["firefly_token_set"], json!(true));
+        assert_eq!(
+            body["firefly_token_hint"],
+            json!("9999"),
+            "an empty firefly_token must leave the saved token unchanged"
+        );
+
+        // Clearing the Firefly connection reverts to the env defaults: the
+        // URL via an empty value, the token via firefly_token_clear. The
+        // hint going from "9999" back to null proves the saved token is
+        // gone (the env token "test_token" is under 12 characters).
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::patch()
+                .uri("/api/settings")
+                .insert_header(("content-type", "application/json"))
+                .set_payload(json!({ "firefly_url": "", "firefly_token_clear": true }).to_string())
                 .to_request(),
         )
         .await;
         assert_eq!(resp.status(), 200);
         let body: serde_json::Value = awt::read_body_json(resp).await;
         assert_eq!(body["firefly_url"], json!("http://127.0.0.1:1"));
-        assert_eq!(body["firefly_token"], json!("test_token"));
+        assert!(body.get("firefly_token").is_none());
+        assert_eq!(
+            body["firefly_token_set"],
+            json!(true),
+            "the env token is in effect after the clear"
+        );
+        assert!(
+            body["firefly_token_hint"].is_null(),
+            "the saved token is gone: no hint for the env token"
+        );
 
         // The effective config (what the client + pages actually use)
         // reflects the saved override.
