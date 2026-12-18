@@ -1534,7 +1534,6 @@ dependencies = [
  "env_logger",
  "log",
  "mockito",
- "once_cell",
  "reqwest",
  "rusqlite",
  "serde",
