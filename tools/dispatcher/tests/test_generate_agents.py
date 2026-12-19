@@ -136,5 +136,46 @@ class Specs(unittest.TestCase):
 
 
 
+class CheckGlobal(unittest.TestCase):
+    """--check-global compares ~/.kiro/agents with the rendered specs and never writes."""
+
+    def run_in_home(self, files: dict[str, str] | None):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            agents = home / ".kiro" / "agents"
+            if files is not None:
+                agents.mkdir(parents=True)
+                for name, text in files.items():
+                    (agents / name).write_text(text)
+            with mock.patch.object(ga.Path, "home", return_value=home), \
+                    mock.patch("builtins.print") as out:
+                rc = ga.main(["--check-global"])
+            printed = " ".join(str(a) for c in out.call_args_list for a in c.args)
+            after = {p.name: p.read_text() for p in agents.glob("*.json")} if agents.is_dir() else None
+        return rc, printed, after
+
+    def test_current_copy_passes(self):
+        files = {f"{r}.json": ga.render(r, OWNERSHIP) for r in ROLES}
+        rc, printed, after = self.run_in_home(files)
+        self.assertEqual((rc, printed), (0, ""))
+        self.assertEqual(after, files)
+
+    def test_stale_and_missing_roles_are_named_and_left_alone(self):
+        files = {f"{r}.json": ga.render(r, OWNERSHIP) for r in ROLES}
+        files["backend-dev.json"] = "{}\n"
+        del files["qa.json"]
+        rc, printed, after = self.run_in_home(files)
+        self.assertEqual(rc, 1)
+        self.assertIn("backend-dev", printed)
+        self.assertIn("qa", printed)
+        self.assertNotIn("frontend-dev", printed)
+        self.assertEqual(after, files)
+
+    def test_no_agents_folder_fails_without_creating_it(self):
+        rc, printed, after = self.run_in_home(None)
+        self.assertEqual(rc, 1)
+        self.assertIsNone(after)
+
+
 if __name__ == "__main__":
     unittest.main()

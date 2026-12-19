@@ -960,19 +960,19 @@ def ensure_clone(path: Path, token: str) -> None:
         git(path, "config", "user.email", "oxidize-dispatcher@users.noreply.github.com")
 
 
-def sync_global_agents(clone: Path, token: str) -> str | None:
-    """Keep ~/.kiro/agents/<role>.json derived from the repo source of truth.
+def global_agents_warning(clone: Path, token: str) -> str | None:
+    """Say when ~/.kiro/agents lags main; None when it matches.
 
     kiro-cli resolves repo-local .kiro/agents/ only when a run's CWD is inside
     the checkout. The Task Runner's execution sessions run inside the clone and
     see the repo copy, but its planning phase starts outside any worktree and
-    can only find GLOBAL agents in ~/.kiro/agents/. That global copy is a mirror
-    with no CI guard, so it silently goes stale whenever .github/agents.json
-    changes without a manual `generate_agents.py --install-global`.
+    can only find GLOBAL agents in ~/.kiro/agents/.
 
-    Regenerating it from the freshly-pulled clone on every tick removes the
-    manual step: the global copy can never lag the merged source of truth by
-    more than one tick. Best-effort -- a failure here must not abort dispatch.
+    This used to rewrite that copy every tick, but Crew seals ~/.kiro/agents
+    read-only inside its sandbox (cron scripts included): only the person may
+    change the agent definitions, which carry permission rules. So the tick
+    only compares and names the command the operator runs outside the sandbox.
+    Best-effort -- a failure here must not abort dispatch.
     """
     gen = clone / "tools" / "agents" / "generate_agents.py"
     try:
@@ -981,11 +981,16 @@ def sync_global_agents(clone: Path, token: str) -> str | None:
             "tools/agents/generate_agents.py", ".kiro/agents")
         if not gen.is_file():
             return None
-        subprocess.run([sys.executable, str(gen), "--install-global"],
-                       cwd=clone, capture_output=True, text=True, timeout=60, check=True)
-        return None
+        r = subprocess.run([sys.executable, str(gen), "--check-global"],
+                           cwd=clone, capture_output=True, text=True, timeout=60)
     except (RuntimeError, subprocess.SubprocessError, OSError) as exc:
-        return f"global-agents sync skipped: {exc}"
+        return f"global-agents check skipped: {exc}"
+    if r.returncode == 0:
+        return None
+    found = (r.stdout.strip() or r.stderr.strip()[-300:] or f"exit {r.returncode}")
+    return (f"global agents need refreshing ({found}). Crew lets only the operator write "
+            f"them: run `python3 tools/agents/generate_agents.py --install-global` in {clone} "
+            "from a terminal outside Crew's sandbox (e.g. kubectl exec).")
 
 
 def read_verdict(task_id: str, pr_number: int) -> str | None:
@@ -1107,7 +1112,7 @@ class Tick:
     def run(self) -> None:
         ensure_clone(DEV_CLONE, self.token)
         ensure_clone(QA_CLONE, self.token)
-        warn = sync_global_agents(DEV_CLONE, self.token)
+        warn = global_agents_warning(DEV_CLONE, self.token)
         if warn:
             self.say(warn)
         runs = self.crew.runs()

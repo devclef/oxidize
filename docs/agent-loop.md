@@ -78,9 +78,12 @@ approval, but deny rules still run first. The boundaries:
    ```bash
    kirocrew config set taskrunner.test_command '["bash", "scripts/check.sh"]'
    ```
-5. **Role agents.** The dispatcher reinstalls them from `main` every tick. To
-   install them before the first tick:
+5. **Role agents.** Install the global copy the Task Runner plans with, from a
+   terminal (Crew seals `~/.kiro/agents` read-only inside its sandbox, so a cron
+   can't do it):
    `python3 tools/agents/generate_agents.py --install-global`
+   Re-run it after a change to `.github/agents.json` or the prompts merges. The
+   dispatcher checks every tick and logs "global agents need refreshing" until you do.
 6. **Dispatcher.** In the Crew pod, from a checkout of `main`:
    ```bash
    python3 tools/dispatcher/oxidize_dispatch.py install

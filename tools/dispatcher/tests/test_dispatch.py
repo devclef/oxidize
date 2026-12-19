@@ -1,5 +1,6 @@
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -1632,6 +1633,37 @@ class CheckRunsPath(unittest.TestCase):
         paths = [c.args[1] for c in call.call_args_list]
         self.assertIn("/repos/devclef/oxidize/commits/abc/check-runs?check_name=CI%20OK", paths)
         self.assertTrue(all(" " not in p for p in paths))
+
+
+
+class GlobalAgentsWarning(unittest.TestCase):
+    """The tick only checks ~/.kiro/agents (Crew seals it from crons) and names the fix."""
+
+    def warn(self, returncode: int, stdout: str = "", stderr: str = ""):
+        import subprocess
+        from unittest import mock
+        done = subprocess.CompletedProcess([], returncode, stdout, stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            clone = Path(tmp)
+            (clone / "tools" / "agents").mkdir(parents=True)
+            (clone / "tools" / "agents" / "generate_agents.py").write_text("")
+            with mock.patch.object(d, "git"), \
+                    mock.patch.object(d.subprocess, "run", return_value=done) as run:
+                msg = d.global_agents_warning(clone, "tok")
+        return msg, run.call_args.args[0]
+
+    def test_runs_the_read_only_check_not_the_install(self):
+        _, argv = self.warn(0)
+        self.assertIn("--check-global", argv)
+        self.assertNotIn("--install-global", argv)
+
+    def test_current_copy_says_nothing(self):
+        self.assertIsNone(self.warn(0)[0])
+
+    def test_stale_copy_names_roles_and_the_operator_command(self):
+        msg, _ = self.warn(1, stdout="stale or missing in /h/.kiro/agents: qa\n")
+        self.assertIn("qa", msg)
+        self.assertIn("generate_agents.py --install-global", msg)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ Your worktree is checked out at the pull request's head. `origin/main` is the ba
 2. Check every acceptance criterion in the ticket. Each must be demonstrably met by code or a test. Items the ticket marks manual are not checked by you: list each as a `minor` finding saying the owner must do it. A manual item never makes the verdict `fail`.
 3. Path ownership and size are already enforced by the `policy` CI check, which passed before QA started. Don't raise findings about which paths a file is in; focus on whether the change does the ticket correctly and safely.
 4. Check the change against `CLAUDE.md`: Firefly III calls only in `FireflyClient`, `Result<T, String>` errors, routes registered in `main.rs`, storage through `Storage`, CSS custom properties for colours, the summary-page version strings kept in lockstep.
-5. Look for: secrets or tokens, weakened or deleted tests, new `#[allow]`/`#[ignore]`, third-party scripts or CDNs, SSRF protection loosened, missing tests for new behaviour, changes that would break the running app.
+5. Look for: secrets or tokens, weakened or deleted tests, new `#[allow]`/`#[ignore]`, third-party scripts or CDNs, SSRF protection loosened, missing tests for new behaviour, tests that share global state (`DATA_DIR`, the SQLite cache tier, statics, env vars) without resetting it, so they pass or fail depending on order, changes that would break the running app.
 
 CI is already green on this commit. Don't run `scripts/check.sh`, `cargo test`, `cargo clippy` or `npm test`. Reading code and running `git` is enough.
 
