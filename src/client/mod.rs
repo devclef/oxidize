@@ -21,6 +21,14 @@ use log::{debug, error, info};
 use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION};
 use std::sync::Arc;
 
+/// Build the `Authorization: Bearer <token>` header value. A token that is
+/// not a valid HTTP header value (control characters, newlines) is rejected
+/// here as an error instead of panicking.
+pub(crate) fn bearer_header(token: &str) -> Result<HeaderValue, String> {
+    HeaderValue::from_str(&format!("Bearer {}", token))
+        .map_err(|_| "Firefly token is not a valid HTTP header value".to_string())
+}
+
 /// Parse a date string from Firefly III into a NaiveDateTime.
 /// Accepts ISO 8601 with any timezone offset (+HH:MM or +HHMM), 'Z', or plain date.
 fn parse_tx_date(date_str: &str) -> Option<chrono::NaiveDateTime> {
@@ -225,10 +233,7 @@ impl FireflyClient {
             request.send().await
         } else {
             request
-                .header(
-                    AUTHORIZATION,
-                    HeaderValue::from_str(&format!("Bearer {}", token)).unwrap(),
-                )
+                .header(AUTHORIZATION, bearer_header(token)?)
                 .send()
                 .await
         };
@@ -796,7 +801,7 @@ impl FireflyClient {
         let response = self
             .client
             .get(&url)
-            .headers(self.get_headers())
+            .headers(self.get_headers()?)
             .query(&query_params)
             .send()
             .await
@@ -844,7 +849,7 @@ impl FireflyClient {
                 .map_err(|e| format!("Failed to deserialize cached accounts: {}", e));
         }
 
-        let headers = self.get_headers();
+        let headers = self.get_headers()?;
         let mut url = format!("{}/v1/accounts", self.base_url());
         if let Some(ref t) = type_filter {
             url = format!("{}?type={}", url, t);
@@ -954,7 +959,7 @@ impl FireflyClient {
             let response = self
                 .client
                 .get(&url)
-                .headers(self.get_headers())
+                .headers(self.get_headers()?)
                 .query(&params)
                 .send()
                 .await
@@ -1049,7 +1054,7 @@ impl FireflyClient {
         let response = self
             .client
             .get(&url)
-            .headers(self.get_headers())
+            .headers(self.get_headers()?)
             .query(&query_params)
             .send()
             .await
@@ -1876,7 +1881,7 @@ impl FireflyClient {
         let asset_response = self
             .client
             .get(&url)
-            .headers(self.get_headers())
+            .headers(self.get_headers()?)
             .query(&asset_query)
             .send()
             .await
@@ -1892,7 +1897,7 @@ impl FireflyClient {
         let liability_response = self
             .client
             .get(&url)
-            .headers(self.get_headers())
+            .headers(self.get_headers()?)
             .query(&liability_query)
             .send()
             .await
@@ -1988,7 +1993,7 @@ impl FireflyClient {
         let response = self
             .client
             .get(&url)
-            .headers(self.get_headers())
+            .headers(self.get_headers()?)
             .query(&query)
             .send()
             .await
@@ -2036,7 +2041,7 @@ impl FireflyClient {
         let response = self
             .client
             .get(&url)
-            .headers(self.get_headers())
+            .headers(self.get_headers()?)
             .query(&query)
             .send()
             .await
@@ -2551,7 +2556,7 @@ impl FireflyClient {
         let response = self
             .client
             .get(&url)
-            .headers(self.get_headers())
+            .headers(self.get_headers()?)
             .query(&query)
             .send()
             .await
@@ -2634,7 +2639,7 @@ impl FireflyClient {
         let response = self
             .client
             .get(&url)
-            .headers(self.get_headers())
+            .headers(self.get_headers()?)
             .query(&query)
             .send()
             .await
@@ -2950,17 +2955,14 @@ impl FireflyClient {
         let date = chrono::NaiveDate::parse_from_str(date_str, "%Y-%m-%d").ok()?;
         Some(date.month() - 1) // 0-indexed
     }
-    fn get_headers(&self) -> HeaderMap {
+    fn get_headers(&self) -> Result<HeaderMap, String> {
         let mut headers = HeaderMap::new();
         let token = self.token();
         if !token.is_empty() {
-            headers.insert(
-                AUTHORIZATION,
-                HeaderValue::from_str(&format!("Bearer {}", token)).unwrap(),
-            );
+            headers.insert(AUTHORIZATION, bearer_header(&token)?);
         }
         headers.insert(ACCEPT, HeaderValue::from_static("application/vnd.api+json"));
-        headers
+        Ok(headers)
     }
 
     fn chunk_date_range(start: &str, end: &str) -> Result<Vec<(String, String)>, String> {
@@ -3043,7 +3045,7 @@ impl FireflyClient {
                 let response = self
                     .client
                     .get(&url)
-                    .headers(self.get_headers())
+                    .headers(self.get_headers()?)
                     .query(&params)
                     .send()
                     .await
@@ -3313,7 +3315,7 @@ impl FireflyClient {
             let response = self
                 .client
                 .get(&url)
-                .headers(self.get_headers())
+                .headers(self.get_headers()?)
                 .query(&[
                     ("limit".to_string(), PAGE_SIZE.to_string()),
                     ("page".to_string(), page.to_string()),
@@ -3398,7 +3400,7 @@ impl FireflyClient {
             let response = self
                 .client
                 .get(&url)
-                .headers(self.get_headers())
+                .headers(self.get_headers()?)
                 .query(&[
                     ("limit".to_string(), PAGE_SIZE.to_string()),
                     ("page".to_string(), page.to_string()),
@@ -3515,7 +3517,7 @@ impl FireflyClient {
             let response = self
                 .client
                 .get(&url)
-                .headers(self.get_headers())
+                .headers(self.get_headers()?)
                 .query(&[
                     ("limit".to_string(), PAGE_SIZE.to_string()),
                     ("page".to_string(), page.to_string()),
@@ -3581,7 +3583,7 @@ impl FireflyClient {
                 let response = self
                     .client
                     .get(&bills_url)
-                    .headers(self.get_headers())
+                    .headers(self.get_headers()?)
                     .query(&[
                         ("limit".to_string(), PAGE_SIZE.to_string()),
                         ("page".to_string(), page.to_string()),
