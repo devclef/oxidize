@@ -20,7 +20,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - `POST /api/settings/test-firefly` with no or empty `token` tests the effective saved token (saved, else env).
   - _Requirements: R1.1, R1.2, R1.3, R2.3_
 
-- [ ] 2. Settings page keeps the token without displaying it
+- [x] 2. Settings page keeps the token without displaying it
   - Agent: `frontend-dev` · Depends on: 1
   - Scope: `static/settings.html`, one new test file under `static/`
   - Acceptance:
