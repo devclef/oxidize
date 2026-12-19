@@ -1219,6 +1219,19 @@ button:hover {
     width: 100%;
 }
 
+.widget-chart-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    background: color-mix(in srgb, var(--card-bg) 75%, transparent);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    z-index: 5;
+}
+
 .widget-chart-resize-handle {
     position: absolute;
     bottom: 0;

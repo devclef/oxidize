@@ -3143,6 +3143,11 @@ async function renderWidgetChart(widget, canvasId, allAccounts, allGroups = []) 
         if (errorDiv) {
             errorDiv.textContent = 'Error loading data';
         }
+    } finally {
+        // Drop the loading overlay on success, early exit and error alike,
+        // without touching the canvas the renderers look up by id
+        const loadingEl = document.getElementById(`${canvasId}-loading`);
+        if (loadingEl) loadingEl.remove();
     }
 }
 
@@ -3637,9 +3642,10 @@ function buildWidgetCardHtml(widget, context) {
                 ${buildWidgetSettingsHtml(widget, Object.assign({}, context, { startDate: dates.start || '', endDate: dates.end || '' }))}
                 <div class="widget-body">
                     <div id="${widget.id}-error" class="widget-error"></div>
-                    <div class="widget-chart" data-grid="${getChartOptions(widget).showGrid ? 'on' : 'off'}" style="height: ${widget.chart_height || 300}px;">
+                    <div class="widget-chart" data-grid="${getChartOptions(widget).showGrid ? 'on' : 'off'}" style="height: ${widget.chart_height || 300}px; min-height: ${widget.chart_height || 300}px;">
                         <canvas id="${widget.id}" ${widgetType === 'sankey' ? 'style="display:none"' : ''}></canvas>
                         <div id="${widget.id}-sankey" ${widgetType === 'sankey' ? '' : 'style="display:none"'}></div>
+                        <div class="widget-chart-loading" id="${widget.id}-loading">${OxiUI.spinnerHtml('Loading...')}</div>
                         <div class="widget-chart-resize-handle"></div>
                     </div>
                     <div class="chart-legend" id="${widget.id}-legend" style="display: none;">
