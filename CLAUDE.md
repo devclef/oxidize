@@ -764,6 +764,4 @@ Uses Vitest with jsdom environment. Config is in `vite.config.js`.
 
 ### Commit and Push Discipline
 - Commit with clear, descriptive messages after completing tasks
-- Push to the remote branch unless asked to hold
 - Use conventional commit style: `fix:`, `feat:`, `refactor:`, `test:`, `chore:`
-- Include `Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>` in commit messages
