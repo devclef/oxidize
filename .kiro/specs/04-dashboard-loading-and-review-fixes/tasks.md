@@ -11,7 +11,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
   Say in the PR description how you checked.
 - Read `requirements.md` and `design.md` in this folder first.
 
-- [ ] 1. Load dashboard widgets four at a time with a spinner
+- [x] 1. Load dashboard widgets four at a time with a spinner
   - Agent: `frontend-dev` · Depends on: none
   - Scope: `static/dashboard.js`, `static/style.css`, one new test file under `static/`
   - Acceptance:
