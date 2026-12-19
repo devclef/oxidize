@@ -40,7 +40,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - `POST /api/settings/test-firefly` with such a token returns an error response, not a panic.
   - _Requirements: R3.1, R3.2_
 
-- [ ] 4. Timeouts on the shared Firefly HTTP client
+- [x] 4. Timeouts on the shared Firefly HTTP client
   - Agent: `backend-dev` · Depends on: 3
   - Scope: `src/client/mod.rs`, `src/config.rs`, `src/main.rs`, `README.md`, one new test file under `tests/`
   - Acceptance:
