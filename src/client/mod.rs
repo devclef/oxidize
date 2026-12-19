@@ -271,6 +271,14 @@ impl FireflyClient {
         self.cache.clear_transaction_chunks();
     }
 
+    /// Test-only: the number of in-flight transaction chunk downloads
+    /// (R2.1). Every download removes its in-flight entry when it ends,
+    /// so this must read 0 after every fetch has settled.
+    #[doc(hidden)]
+    pub fn transaction_in_flight_count_for_test(&self) -> usize {
+        self.cache.transaction_in_flight_count_for_test()
+    }
+
     pub fn clear_accounts_cache(&self) {
         self.cache.clear_accounts();
         info!("Accounts cache cleared");
@@ -3044,14 +3052,19 @@ impl FireflyClient {
 
         // R2: concurrent callers for this chunk share one in-flight
         // download. The first caller to miss the chunk cache runs the
-        // paging loop below inside `get_or_try_init`; the others await
-        // the same `OnceCell` and receive its result.
+        // paging loop below inside `get_or_init`; the others await the
+        // same `OnceCell` and receive its result. The cell stores the
+        // whole `Result` — success or failure — so a caller that reaches
+        // the cell while or after a failed download still gets that
+        // failure instead of running the paging loop a second time. A
+        // fresh download starts only from a fresh cell, and the entry is
+        // removed as soon as the download ends.
         let in_flight = self
             .cache
             .in_flight_transaction_chunk(chunk_start, chunk_end, type_filter);
 
         let downloaded = in_flight
-            .get_or_try_init(|| async {
+            .get_or_init(|| async {
                 let url = format!("{}/v1/transactions", self.base_url());
                 let mut page = 1usize;
                 let page_size = 500usize;
@@ -3118,7 +3131,8 @@ impl FireflyClient {
 
                 Ok(Arc::new(items))
             })
-            .await;
+            .await
+            .clone();
 
         let items = match downloaded {
             Ok(items) => items,

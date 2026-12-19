@@ -15,8 +15,13 @@ struct CacheEntry<T> {
 
 /// Marker for one in-flight transaction chunk download (R2): every caller
 /// of the same chunk key shares this `OnceCell`, so exactly one of them
-/// performs the download and the rest await its result.
-type InFlightTransactionChunk = Arc<tokio::sync::OnceCell<Arc<Vec<serde_json::Value>>>>;
+/// performs the download and the rest await its result. The cell stores
+/// the whole `Result`, success or failure: a failure left the cell empty
+/// (as in `get_or_try_init`), so a waiter reaching it after the download
+/// failed would start a second download; storing the `Err` makes every
+/// waiter of one cell receive exactly one result.
+type InFlightTransactionChunk =
+    Arc<tokio::sync::OnceCell<Result<Arc<Vec<serde_json::Value>>, String>>>;
 
 /// Two-tier cache: in-memory HashMap backed by persistent SQLite storage.
 /// - In-memory: fast, but lost on restart
