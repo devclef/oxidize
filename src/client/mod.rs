@@ -263,6 +263,14 @@ impl FireflyClient {
         info!("Cache cleared");
     }
 
+    /// Test-only: drop the in-memory transaction chunk cache without
+    /// touching the other caches, so a test can force a refetch of raw
+    /// transactions while keeping cached summaries in place.
+    #[doc(hidden)]
+    pub fn clear_transaction_chunk_cache_for_test(&self) {
+        self.cache.clear_transaction_chunks();
+    }
+
     pub fn clear_accounts_cache(&self) {
         self.cache.clear_accounts();
         info!("Accounts cache cleared");
@@ -3010,6 +3018,92 @@ impl FireflyClient {
         Ok(chunks)
     }
 
+    /// Fetch every transaction page for one date chunk, caching the result
+    /// in memory (keyed on start/end/type filter only, never on account
+    /// filters — those are applied by `fetch_all_transactions` after the
+    /// cache). Errors are never cached.
+    async fn fetch_chunk(
+        &self,
+        chunk_start: &str,
+        chunk_end: &str,
+        type_filter: Option<&str>,
+    ) -> Result<Arc<Vec<serde_json::Value>>, String> {
+        if let Some(cached) = self
+            .cache
+            .get_transaction_chunk(chunk_start, chunk_end, type_filter)
+        {
+            return Ok(cached);
+        }
+
+        let url = format!("{}/v1/transactions", self.base_url());
+        let mut page = 1usize;
+        let page_size = 500usize;
+        // Safety cap: 2000 pages x 500 = 1M transactions per monthly
+        // chunk, far beyond any realistic user. Guards against a
+        // misbehaving upstream that keeps returning full pages.
+        const MAX_PAGES: usize = 2000;
+
+        let mut items: Vec<serde_json::Value> = Vec::new();
+
+        loop {
+            let mut params = vec![
+                ("start".to_string(), chunk_start.to_string()),
+                ("end".to_string(), chunk_end.to_string()),
+                // Firefly III paginates with `limit` + 1-based `page`;
+                // it has no `offset` parameter (sending one is ignored,
+                // which would re-fetch page 1 on every loop).
+                ("limit".to_string(), page_size.to_string()),
+                ("page".to_string(), page.to_string()),
+            ];
+            if let Some(t) = type_filter {
+                params.push(("type".to_string(), t.to_string()));
+            }
+
+            let response = self
+                .client
+                .get(&url)
+                .headers(self.get_headers()?)
+                .query(&params)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            if !response.status().is_success() {
+                return Err(format!(
+                    "Failed to fetch transactions: {}",
+                    response.status()
+                ));
+            }
+
+            let json: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
+            let data = json
+                .get("data")
+                .and_then(|d| d.as_array())
+                .cloned()
+                .unwrap_or_default();
+
+            if data.is_empty() {
+                break;
+            }
+            let data_len = data.len();
+            items.extend(data);
+            page += 1;
+            if data_len < page_size {
+                break;
+            }
+            if page > MAX_PAGES {
+                return Err(format!(
+                    "Failed to fetch all transactions for {}..{}: still receiving full pages after {} requests",
+                    chunk_start, chunk_end, MAX_PAGES
+                ));
+            }
+        }
+
+        let items = Arc::new(items);
+        self.cache
+            .set_transaction_chunk(chunk_start, chunk_end, type_filter, items.clone());
+        Ok(items)
+    }
+
     async fn fetch_all_transactions(
         &self,
         start: &str,
@@ -3022,67 +3116,12 @@ impl FireflyClient {
         let mut all_transactions = std::collections::HashMap::new();
 
         for (chunk_start, chunk_end) in &chunks {
-            let url = format!("{}/v1/transactions", self.base_url());
-            let mut page = 1usize;
-            let page_size = 500usize;
-            // Safety cap: 2000 pages x 500 = 1M transactions per monthly
-            // chunk, far beyond any realistic user. Guards against a
-            // misbehaving upstream that keeps returning full pages.
-            const MAX_PAGES: usize = 2000;
-
-            loop {
-                let mut params = vec![
-                    ("start".to_string(), chunk_start.clone()),
-                    ("end".to_string(), chunk_end.clone()),
-                    // Firefly III paginates with `limit` + 1-based `page`;
-                    // it has no `offset` parameter (sending one is ignored,
-                    // which would re-fetch page 1 on every loop).
-                    ("limit".to_string(), page_size.to_string()),
-                    ("page".to_string(), page.to_string()),
-                ];
-                if let Some(t) = type_filter {
-                    params.push(("type".to_string(), t.to_string()));
-                }
-
-                let response = self
-                    .client
-                    .get(&url)
-                    .headers(self.get_headers()?)
-                    .query(&params)
-                    .send()
-                    .await
-                    .map_err(|e| e.to_string())?;
-                if !response.status().is_success() {
-                    return Err(format!(
-                        "Failed to fetch transactions: {}",
-                        response.status()
-                    ));
-                }
-
-                let json: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
-                let data = json
-                    .get("data")
-                    .and_then(|d| d.as_array())
-                    .cloned()
-                    .unwrap_or_default();
-
-                if data.is_empty() {
-                    break;
-                }
-                for tx in &data {
-                    if let Some(id) = tx.get("id").and_then(|i| i.as_str()) {
-                        all_transactions.insert(id.to_string(), tx.clone());
-                    }
-                }
-                page += 1;
-                if data.len() < page_size {
-                    break;
-                }
-                if page > MAX_PAGES {
-                    return Err(format!(
-                        "Failed to fetch all transactions for {}..{}: still receiving full pages after {} requests",
-                        chunk_start, chunk_end, MAX_PAGES
-                    ));
+            let items = self
+                .fetch_chunk(chunk_start, chunk_end, type_filter)
+                .await?;
+            for tx in items.iter() {
+                if let Some(id) = tx.get("id").and_then(|i| i.as_str()) {
+                    all_transactions.insert(id.to_string(), tx.clone());
                 }
             }
         }

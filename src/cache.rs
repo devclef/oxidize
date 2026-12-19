@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use log::debug;
 use std::collections::HashMap;
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 
 use crate::models::Exclusions;
 use crate::storage::PersistentCache;
@@ -45,6 +45,7 @@ pub struct DataCache {
     subscription_groups: RwLock<HashMap<String, CacheEntry<String>>>,
     subscription_spend: RwLock<HashMap<String, CacheEntry<String>>>,
     month_summary: RwLock<HashMap<String, CacheEntry<String>>>,
+    transaction_chunks: RwLock<HashMap<String, CacheEntry<Arc<Vec<serde_json::Value>>>>>,
     ttl_seconds: u64,
 }
 
@@ -83,6 +84,7 @@ impl DataCache {
             subscription_groups: RwLock::new(HashMap::new()),
             subscription_spend: RwLock::new(HashMap::new()),
             month_summary: RwLock::new(HashMap::new()),
+            transaction_chunks: RwLock::new(HashMap::new()),
             ttl_seconds,
         }
     }
@@ -1381,6 +1383,7 @@ impl DataCache {
         self.clear_subscription_spend();
         self.clear_budget_breakdown();
         self.clear_month_summary();
+        self.clear_transaction_chunks();
     }
 
     pub fn clear_budget_breakdown(&self) {
@@ -1681,6 +1684,57 @@ impl DataCache {
         Self::set_tiered(&self.accounts, &key, &data, self.current_ttl());
     }
 
+    // ── Transaction chunk cache (raw transactions) ──────────────────
+
+    fn transaction_chunk_key(start: &str, end: &str, type_filter: Option<&str>) -> String {
+        format!("{}|{}|{}", start, end, type_filter.unwrap_or("-"))
+    }
+
+    pub fn get_transaction_chunk(
+        &self,
+        start: &str,
+        end: &str,
+        type_filter: Option<&str>,
+    ) -> Option<Arc<Vec<serde_json::Value>>> {
+        let key = Self::transaction_chunk_key(start, end, type_filter);
+        if let Ok(cache) = self.transaction_chunks.read() {
+            if let Some(entry) = cache.get(&key) {
+                if !Self::is_expired(entry) {
+                    return Some(entry.data.clone());
+                }
+            }
+        }
+        None
+    }
+
+    pub fn set_transaction_chunk(
+        &self,
+        start: &str,
+        end: &str,
+        type_filter: Option<&str>,
+        data: Arc<Vec<serde_json::Value>>,
+    ) {
+        let key = Self::transaction_chunk_key(start, end, type_filter);
+        let expires_at = Utc::now() + chrono::Duration::seconds(self.current_ttl() as i64);
+        if let Ok(mut cache) = self.transaction_chunks.write() {
+            // R1.5: drop expired entries so the cache does not grow without limit.
+            cache.retain(|_, entry| !Self::is_expired(entry));
+            cache.insert(key, CacheEntry { data, expires_at });
+        }
+    }
+
+    pub fn clear_transaction_chunks(&self) {
+        if let Ok(mut cache) = self.transaction_chunks.write() {
+            cache.clear();
+        }
+    }
+
+    /// Test-only accessor for the number of cached transaction chunks.
+    #[doc(hidden)]
+    pub fn transaction_chunk_count_for_test(&self) -> usize {
+        self.transaction_chunks.read().map(|c| c.len()).unwrap_or(0)
+    }
+
     /// Test-only accessor for the earned/spent cache key.
     #[doc(hidden)]
     pub fn earned_spent_key_for_test(
@@ -1781,5 +1835,92 @@ mod tests {
 
         let cached = cache.get_accounts(Some("asset".to_string()));
         assert_eq!(cached, None);
+    }
+
+    #[test]
+    fn test_transaction_chunk_cache_round_trip() {
+        let _guard = TEST_MUTEX.lock().unwrap();
+        init_test_data_dir();
+        let cache = DataCache::new(300);
+        let data: Arc<Vec<serde_json::Value>> = Arc::new(vec![
+            serde_json::json!({"id": "1"}),
+            serde_json::json!({"id": "2"}),
+        ]);
+
+        cache.set_transaction_chunk("2024-01-01", "2024-01-31", None, data.clone());
+
+        let cached = cache
+            .get_transaction_chunk("2024-01-01", "2024-01-31", None)
+            .expect("chunk should be cached");
+        assert_eq!(cached, data);
+
+        // The type filter is part of the key: the same dates with a filter miss.
+        assert!(cache
+            .get_transaction_chunk("2024-01-01", "2024-01-31", Some("withdrawals"))
+            .is_none());
+
+        // A filtered chunk is stored separately and does not evict the
+        // unfiltered one.
+        cache.set_transaction_chunk(
+            "2024-01-01",
+            "2024-01-31",
+            Some("withdrawals"),
+            data.clone(),
+        );
+        assert!(cache
+            .get_transaction_chunk("2024-01-01", "2024-01-31", Some("withdrawals"))
+            .is_some());
+        assert!(cache
+            .get_transaction_chunk("2024-01-01", "2024-01-31", None)
+            .is_some());
+        assert_eq!(cache.transaction_chunk_count_for_test(), 2);
+    }
+
+    #[test]
+    fn test_transaction_chunk_cache_expired_removed() {
+        let _guard = TEST_MUTEX.lock().unwrap();
+        init_test_data_dir();
+        // Save default settings so no persisted cache_ttl overrides the
+        // TTL-0 constructor and the chunks expire immediately.
+        crate::storage::Storage::save_settings(&crate::models::Settings::default())
+            .expect("save default settings");
+
+        let cache = DataCache::new(0);
+        let first: Arc<Vec<serde_json::Value>> = Arc::new(vec![serde_json::json!({"id": "a"})]);
+        let second: Arc<Vec<serde_json::Value>> = Arc::new(vec![serde_json::json!({"id": "b"})]);
+
+        cache.set_transaction_chunk("2024-01-01", "2024-01-31", None, first);
+        assert_eq!(cache.transaction_chunk_count_for_test(), 1);
+
+        // The first chunk expires immediately (TTL 0). Storing a second chunk
+        // removes the expired first entry (R1.5) instead of only skipping it,
+        // leaving just the second one.
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        cache.set_transaction_chunk("2024-02-01", "2024-02-29", None, second);
+
+        // The expired first chunk was removed, not merely skipped: the cache
+        // holds only the second chunk instead of growing to two.
+        assert_eq!(cache.transaction_chunk_count_for_test(), 1);
+        assert!(cache
+            .get_transaction_chunk("2024-01-01", "2024-01-31", None)
+            .is_none());
+    }
+
+    #[test]
+    fn test_clear_all_drops_transaction_chunk_cache() {
+        let _guard = TEST_MUTEX.lock().unwrap();
+        init_test_data_dir();
+        let cache = DataCache::new(300);
+        let data: Arc<Vec<serde_json::Value>> = Arc::new(vec![serde_json::json!({"id": "1"})]);
+
+        cache.set_transaction_chunk("2024-01-01", "2024-01-31", None, data);
+        assert_eq!(cache.transaction_chunk_count_for_test(), 1);
+
+        cache.clear_all();
+
+        assert_eq!(cache.transaction_chunk_count_for_test(), 0);
+        assert!(cache
+            .get_transaction_chunk("2024-01-01", "2024-01-31", None)
+            .is_none());
     }
 }

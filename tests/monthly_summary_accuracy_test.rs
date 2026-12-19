@@ -495,6 +495,8 @@ mod tests {
             .await
             .unwrap();
         // Turn transactions into an error: a cached summary must not refetch.
+        // The in-memory transaction chunk cache is dropped so that any
+        // refetch really reaches HTTP again (raw chunks are cached since R1).
         txs_mock.remove_async().await;
         server
             .mock("GET", "/v1/transactions")
@@ -502,6 +504,7 @@ mod tests {
             .with_status(500)
             .create_async()
             .await;
+        client.clear_transaction_chunk_cache_for_test();
         let second = client
             .get_month_summary(y, m, None, None, &none)
             .await
