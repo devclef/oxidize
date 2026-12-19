@@ -275,7 +275,7 @@ mod tests {
             default_time_range: "30d".to_string(),
         };
 
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
         let budgets = client.get_budgets(None, None).await.unwrap();
 
         assert_eq!(budgets.len(), 2);
@@ -338,7 +338,7 @@ mod tests {
             default_time_range: "30d".to_string(),
         };
 
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
         let chart = client
             .get_budget_spent(None, None, &Exclusions::default())
             .await
@@ -391,7 +391,7 @@ mod tests {
             default_time_range: "30d".to_string(),
         };
 
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         // First call
         let chart1 = client

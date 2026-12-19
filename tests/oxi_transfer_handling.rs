@@ -100,7 +100,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         // Only account 1 (checking) is selected
         let chart = client
@@ -185,7 +185,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         // Both accounts 1 and 2 are selected
         let chart = client
@@ -253,7 +253,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let flows = client
             .get_sankey_flows(
@@ -329,7 +329,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         // Both accounts selected
         let flows = client
@@ -402,7 +402,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let flows = client
             .get_sankey_flows(
@@ -477,7 +477,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let flows = client
             .get_sankey_flows(
@@ -583,7 +583,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let chart = client
             .get_expenses_by_category(

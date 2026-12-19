@@ -99,7 +99,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let line = client
             .get_net_worth(
                 Some("2026-01-01".to_string()),
@@ -177,7 +177,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let line = client
             .get_net_worth(
                 Some("2026-01-01".to_string()),
@@ -226,7 +226,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let line = client
             .get_net_worth(
                 Some("2026-01-01".to_string()),

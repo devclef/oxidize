@@ -185,23 +185,25 @@ pub struct FireflyClient {
 }
 
 impl FireflyClient {
-    pub fn new(config: Config) -> Self {
+    pub fn new(config: Config) -> Result<Self, String> {
         let ttl = config.cache_ttl;
         let cache_config = config.clone();
         Self::with_cache(cache_config, DataCache::new(ttl))
     }
 
-    pub fn with_cache(config: Config, cache: DataCache) -> Self {
+    pub fn with_cache(config: Config, cache: DataCache) -> Result<Self, String> {
         let client = reqwest::Client::builder()
             .user_agent("Oxidize/0.1.0")
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(config.firefly_timeout))
             .build()
-            .unwrap();
+            .map_err(|e| e.to_string())?;
 
-        Self {
+        Ok(Self {
             client,
             config,
             cache: Arc::new(cache),
-        }
+        })
     }
 
     /// The Firefly III base URL in effect: the value saved on the

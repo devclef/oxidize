@@ -112,7 +112,7 @@ mod tests {
         let mut server = mockito::Server::new_async().await;
         let url = server.url();
         mock_transactions(&mut server, work_and_groceries_txs()).await;
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
 
         // No exclusions: both withdrawals count
         let all = client
@@ -156,7 +156,7 @@ mod tests {
         let mut server = mockito::Server::new_async().await;
         let url = server.url();
         mock_transactions(&mut server, work_and_groceries_txs()).await;
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
 
         let excl = Exclusions::new(vec!["Work Expenses:Reimbursed".into()], vec![]);
         let filtered = client
@@ -196,7 +196,7 @@ mod tests {
         let mut server = mockito::Server::new_async().await;
         let url = server.url();
         mock_transactions(&mut server, work_and_groceries_txs()).await;
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
 
         let excl = Exclusions::new(vec![], vec!["Work".into()]);
         let filtered = client
@@ -220,7 +220,7 @@ mod tests {
         let mut server = mockito::Server::new_async().await;
         let url = server.url();
         mock_transactions(&mut server, work_and_groceries_txs()).await;
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
 
         let excl = Exclusions::new(vec![], vec!["Work".into()]);
         let chart = client
@@ -245,7 +245,7 @@ mod tests {
         let mut server = mockito::Server::new_async().await;
         let url = server.url();
         mock_transactions(&mut server, work_and_groceries_txs()).await;
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
 
         let excl = Exclusions::new(vec!["Work Expenses".into()], vec![]);
         let chart = client
@@ -292,7 +292,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
         let chart = client
             .get_budget_spent(
                 Some("2026-01-01".into()),
@@ -311,7 +311,7 @@ mod tests {
         let mut server = mockito::Server::new_async().await;
         let url = server.url();
         mock_transactions(&mut server, work_and_groceries_txs()).await;
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
 
         let excl = Exclusions::new(vec!["Work Expenses".into()], vec![]);
         let flows = client
@@ -338,7 +338,7 @@ mod tests {
         let mut server = mockito::Server::new_async().await;
         let url = server.url();
         mock_transactions(&mut server, work_and_groceries_txs()).await;
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
 
         let excl = Exclusions::new(vec!["Work Expenses".into()], vec![]);
         let chart = client

@@ -233,7 +233,7 @@ mod tests {
     async fn get_breakdown(uri: &str) -> serde_json::Value {
         let mut server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         client.clear_budget_breakdown_cache();
@@ -341,7 +341,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let mut server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
         client.clear_budget_breakdown_cache();
 
@@ -389,7 +389,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let mut server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
         client.clear_budget_breakdown_cache();
 
@@ -475,7 +475,7 @@ mod tests {
         init_storage_once();
         let server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         let widget = json!({

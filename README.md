@@ -92,6 +92,7 @@ env value. `HOST`, `PORT`, `DATA_DIR` and `RUST_LOG` need a restart.
 | `AUTO_FETCH_ACCOUNTS` | `false` | Auto-load accounts on page load |
 | `DATA_DIR` | `~/.oxidize/data` (`./data` if no home dir) | SQLite database directory |
 | `CACHE_TTL` | `3600` | Cache TTL in seconds |
+| `FIREFLY_TIMEOUT_SECS` | `60` | Request timeout in seconds for Firefly III HTTP calls (minimum 1) |
 | `TIME_RANGES` | `7d,30d,3m,6m,1y,ytd` | Relative time range presets |
 | `DEFAULT_TIME_RANGE` | `30d` | Pre-selected time range preset |
 | `RUST_LOG` | `info` | Log level (trace, debug, info, warn, error) |

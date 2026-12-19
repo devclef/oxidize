@@ -74,7 +74,7 @@ mod tests {
     #[tokio::test]
     async fn test_reimbursement_summary_totals_and_buckets() {
         let mut server = mockito::Server::new_async().await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         client.clear_reimbursement_cache();
 
         // fetch_all_transactions chunks by calendar month, so a range that
@@ -244,7 +244,7 @@ mod tests {
     #[tokio::test]
     async fn test_reimbursement_summary_uses_cache() {
         let mut server = mockito::Server::new_async().await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         client.clear_reimbursement_cache();
 
         server
@@ -306,7 +306,7 @@ mod tests {
     #[tokio::test]
     async fn test_reimbursement_summary_empty_period() {
         let mut server = mockito::Server::new_async().await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         client.clear_reimbursement_cache();
 
         for (start, end) in [("2026-05-01", "2026-05-31"), ("2026-06-01", "2026-06-30")] {
@@ -351,7 +351,7 @@ mod tests {
     #[tokio::test]
     async fn test_reimbursement_summary_rejects_end_before_start() {
         let server = mockito::Server::new_async().await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let (cats, budgets) = expense_markers();
         let err = client
             .get_reimbursement_summary("2026-06-01", "2026-05-01", &cats, &budgets, &[])
@@ -363,7 +363,7 @@ mod tests {
     #[tokio::test]
     async fn test_reimbursement_summary_rejects_bad_dates() {
         let server = mockito::Server::new_async().await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let (cats, budgets) = expense_markers();
         let err = client
             .get_reimbursement_summary("not-a-date", "2026-05-01", &cats, &budgets, &[])
@@ -395,7 +395,7 @@ mod tests {
     #[tokio::test]
     async fn test_category_list_paginates_beyond_first_page() {
         let mut server = mockito::Server::new_async().await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         client.clear_categories_cache();
 
         // Page 1: a full 100 categories (the limit we request).
@@ -459,7 +459,7 @@ mod tests {
     #[tokio::test]
     async fn test_transaction_fetch_paginates_within_chunk() {
         let mut server = mockito::Server::new_async().await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         client.clear_reimbursement_cache();
 
         let single_month_txs = |ids: std::ops::Range<i32>| {

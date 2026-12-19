@@ -65,7 +65,9 @@ mod tests {
             init_storage_once();
             awt::init_service(
                 App::new()
-                    .app_data(web::Data::new(FireflyClient::new(make_test_config())))
+                    .app_data(web::Data::new(
+                        FireflyClient::new(make_test_config()).unwrap(),
+                    ))
                     .app_data(web::Data::new(make_test_config()))
                     .service(settings_page)
                     .service(get_settings_api)

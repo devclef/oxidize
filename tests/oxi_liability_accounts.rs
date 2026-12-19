@@ -80,7 +80,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let accounts = client
             .get_accounts(Some("liability".to_string()))
             .await
@@ -130,7 +130,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let accounts = client
             .get_accounts(Some("liability".to_string()))
             .await
@@ -173,7 +173,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let accounts = client
             .get_accounts(Some("liabilities".to_string()))
             .await
@@ -229,7 +229,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let accounts = client
             .get_accounts(Some("asset".to_string()))
             .await

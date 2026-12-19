@@ -70,7 +70,7 @@ mod tests {
             default_time_range: "30d".to_string(),
         };
 
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         // Test None
         let accounts_none: Vec<oxidize::models::SimpleAccount> =

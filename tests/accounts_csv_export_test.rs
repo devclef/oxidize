@@ -86,9 +86,9 @@ mod tests {
 
         let service = test::init_service(
             App::new()
-                .app_data(web::Data::new(FireflyClient::new(make_test_config(
-                    server.url(),
-                ))))
+                .app_data(web::Data::new(
+                    FireflyClient::new(make_test_config(server.url())).unwrap(),
+                ))
                 .service(export_accounts_csv),
         )
         .await;
@@ -164,9 +164,9 @@ mod tests {
 
         let service = test::init_service(
             App::new()
-                .app_data(web::Data::new(FireflyClient::new(make_test_config(
-                    server.url(),
-                ))))
+                .app_data(web::Data::new(
+                    FireflyClient::new(make_test_config(server.url())).unwrap(),
+                ))
                 .service(export_accounts_csv),
         )
         .await;
@@ -196,9 +196,9 @@ mod tests {
         let server = Server::new_async().await;
         let service = test::init_service(
             App::new()
-                .app_data(web::Data::new(FireflyClient::new(make_test_config(
-                    server.url(),
-                ))))
+                .app_data(web::Data::new(
+                    FireflyClient::new(make_test_config(server.url())).unwrap(),
+                ))
                 .service(export_accounts_csv),
         )
         .await;
@@ -232,9 +232,9 @@ mod tests {
 
         let service = test::init_service(
             App::new()
-                .app_data(web::Data::new(FireflyClient::new(make_test_config(
-                    server.url(),
-                ))))
+                .app_data(web::Data::new(
+                    FireflyClient::new(make_test_config(server.url())).unwrap(),
+                ))
                 .service(export_accounts_csv),
         )
         .await;
@@ -302,7 +302,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let accounts = client.get_all_accounts(None).await.unwrap();
 
         assert_eq!(accounts.len(), 217, "all three pages must be exported");
@@ -343,7 +343,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let accounts = client.get_all_accounts(None).await.unwrap();
 
         assert_eq!(accounts.len(), 200);
@@ -391,7 +391,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let accounts = client
             .get_all_accounts(Some("liability".to_string()))
             .await
@@ -435,9 +435,9 @@ mod tests {
 
         let service = test::init_service(
             App::new()
-                .app_data(web::Data::new(FireflyClient::new(make_test_config(
-                    server.url(),
-                ))))
+                .app_data(web::Data::new(
+                    FireflyClient::new(make_test_config(server.url())).unwrap(),
+                ))
                 .service(export_accounts_csv),
         )
         .await;
