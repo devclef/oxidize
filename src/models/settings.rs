@@ -13,6 +13,10 @@
 //! settings page, use the value from the server environment" — see
 //! [`Settings::with_defaults_from`] for how the effective value is
 //! resolved.
+//!
+//! The Firefly token never leaves the server: it is skipped on
+//! serialization, and [`SettingsResponse`] reports only
+//! `firefly_token_set` / `firefly_token_hint`.
 
 use serde::{Deserialize, Serialize};
 
@@ -40,6 +44,10 @@ pub struct Settings {
     /// Firefly III base URL. `None` = use the `FIREFLY_III_URL` env value.
     pub firefly_url: Option<String>,
     /// Firefly III access token. `None` = use `FIREFLY_III_ACCESS_TOKEN`.
+    /// Never serialised: the settings API only exposes
+    /// [`SettingsResponse::firefly_token_set`] and
+    /// [`SettingsResponse::firefly_token_hint`].
+    #[serde(skip_serializing)]
     pub firefly_token: Option<String>,
     /// Account types shown in the account type filter. `None` = use
     /// `ACCOUNT_TYPES`.
@@ -57,16 +65,58 @@ pub struct Settings {
 
 /// Payload for `GET /api/settings`: the effective values the app actually
 /// uses (saved values layered over the env-based defaults), plus the
-/// metadata the settings form needs to render its options.
+/// metadata the settings form needs to render its options. The Firefly
+/// token itself is never part of the payload: `firefly_token_set` and
+/// `firefly_token_hint` describe it instead.
 #[derive(Clone, Debug, Serialize)]
 pub struct SettingsResponse {
     #[serde(flatten)]
     pub settings: Settings,
+    /// Whether a Firefly token is in effect (saved value or
+    /// `FIREFLY_III_ACCESS_TOKEN`).
+    pub firefly_token_set: bool,
+    /// The last 4 characters of the effective token when it is at least
+    /// 12 characters long, otherwise `None`.
+    pub firefly_token_hint: Option<String>,
     /// Every account type Firefly III supports (for the account type
     /// checkboxes).
     pub account_type_options: Vec<String>,
     /// Read-only server facts (changing them requires a restart).
     pub server: ServerInfo,
+}
+
+impl SettingsResponse {
+    /// Build the API payload from the saved settings and the env-based
+    /// config: the effective values (see [`Settings::with_defaults_from`])
+    /// plus the token metadata. The token itself stays server-side; only
+    /// whether one is in effect and its hint (the last 4 characters, or
+    /// `None` when unset or shorter than 12 characters) are reported.
+    pub fn new(settings: &Settings, config: &Config) -> Self {
+        let effective = settings.with_defaults_from(config);
+        let token = effective.firefly_token.clone().unwrap_or_default();
+        let chars: Vec<char> = token.chars().collect();
+        let firefly_token_hint = if chars.len() >= 12 {
+            Some(chars[chars.len() - 4..].iter().collect())
+        } else {
+            None
+        };
+
+        Self {
+            settings: effective,
+            firefly_token_set: !token.is_empty(),
+            firefly_token_hint,
+            account_type_options: ALL_FIRELY_ACCOUNT_TYPES
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            server: ServerInfo {
+                host: config.host.clone(),
+                port: config.port,
+                data_dir: config.data_dir.clone(),
+                log_level: std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_string()),
+            },
+        }
+    }
 }
 
 /// Read-only information about the running server. These values come from
@@ -256,6 +306,10 @@ impl Settings {
 /// are changed. For the env-mirroring fields, an **empty** string / empty
 /// list / `0` clears the saved value (reverting to the server environment);
 /// a missing key (JSON `null`) leaves it untouched.
+///
+/// The Firefly token is the exception: the API never returns it, so an
+/// empty or missing `firefly_token` leaves the saved token unchanged and
+/// `firefly_token_clear: true` is what reverts it to the env value.
 #[derive(Clone, Debug, Deserialize, Default)]
 pub struct SettingsUpdate {
     pub monthly_summary_enabled: Option<bool>,
@@ -265,6 +319,9 @@ pub struct SettingsUpdate {
     pub labels_enabled: Option<bool>,
     pub firefly_url: Option<String>,
     pub firefly_token: Option<String>,
+    /// `true` reverts the saved token to the env value
+    /// (`FIREFLY_III_ACCESS_TOKEN`).
+    pub firefly_token_clear: Option<bool>,
     pub account_types: Option<Vec<String>>,
     pub auto_fetch_accounts: Option<bool>,
     pub cache_ttl: Option<u64>,
@@ -365,9 +422,18 @@ impl SettingsUpdate {
             let t = v.trim().to_string();
             current.firefly_url = if t.is_empty() { None } else { Some(t) };
         }
+        // The token is never returned by the API, so an empty or missing
+        // value must not clear it (the settings page loads an empty field
+        // and saving other settings would wipe it). Only an explicit
+        // firefly_token_clear reverts to the env value.
         if let Some(v) = self.firefly_token {
             let t = v.trim().to_string();
-            current.firefly_token = if t.is_empty() { None } else { Some(t) };
+            if !t.is_empty() {
+                current.firefly_token = Some(t);
+            }
+        }
+        if self.firefly_token_clear == Some(true) {
+            current.firefly_token = None;
         }
         if let Some(v) = self.account_types {
             let t = v

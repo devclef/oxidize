@@ -10,10 +10,7 @@ use actix_web::{get, patch, post, web, HttpResponse, Responder};
 
 use crate::client::FireflyClient;
 use crate::config::{Config, FireflyUrl};
-use crate::models::account::ALL_FIRELY_ACCOUNT_TYPES;
-use crate::models::settings::{
-    FireflyTestRequest, ServerInfo, Settings, SettingsResponse, SettingsUpdate,
-};
+use crate::models::settings::{FireflyTestRequest, Settings, SettingsResponse, SettingsUpdate};
 use crate::storage::Storage;
 
 /// GET /settings — the Settings page.
@@ -83,27 +80,23 @@ pub async fn update_settings_api(
     }
 }
 
-/// Build the API payload for the current effective settings.
+/// Build the API payload for the current effective settings. The token is
+/// reduced to `firefly_token_set` / `firefly_token_hint` by the
+/// constructor, so it never leaves the server.
 fn build_response(settings: &Settings, config: &Config) -> SettingsResponse {
-    SettingsResponse {
-        settings: settings.with_defaults_from(config),
-        account_type_options: ALL_FIRELY_ACCOUNT_TYPES
-            .iter()
-            .map(|s| s.to_string())
-            .collect(),
-        server: ServerInfo {
-            host: config.host.clone(),
-            port: config.port,
-            data_dir: config.data_dir.clone(),
-            log_level: std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_string()),
-        },
-    }
+    SettingsResponse::new(settings, config)
 }
 
 /// POST /api/settings/test-firefly — check whether the given URL/token
 /// combination can actually be used (settings page "Test connection").
+/// A missing or empty `token` tests the token that is in effect (the
+/// saved one, else the env value), because the settings page never sees
+/// the saved token.
 #[post("/api/settings/test-firefly")]
-pub async fn test_firefly_api(body: web::Json<FireflyTestRequest>) -> impl Responder {
+pub async fn test_firefly_api(
+    body: web::Json<FireflyTestRequest>,
+    config: web::Data<Config>,
+) -> impl Responder {
     let body = body.into_inner();
     let url = body.url.as_deref().unwrap_or("").trim().to_string();
     let token = body.token.as_deref().unwrap_or("").trim().to_string();
@@ -115,6 +108,12 @@ pub async fn test_firefly_api(body: web::Json<FireflyTestRequest>) -> impl Respo
     if let Err(e) = FireflyUrl::validate(url.clone()) {
         return HttpResponse::BadRequest().json(serde_json::json!({ "message": e }));
     }
+
+    let token = if token.is_empty() {
+        Config::effective(&config).firefly_token
+    } else {
+        token
+    };
 
     match FireflyClient::test_connection(&url, &token).await {
         Ok(()) => HttpResponse::Ok()
