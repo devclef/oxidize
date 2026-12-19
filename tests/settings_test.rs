@@ -1069,7 +1069,10 @@ mod tests {
             awt::TestRequest::patch()
                 .uri("/api/settings")
                 .insert_header(("content-type", "application/json"))
-                .set_payload(json!({ "firefly_token": saved_token }).to_string())
+                .set_payload(
+                    json!({ "firefly_token": saved_token, "firefly_url": server.url() })
+                        .to_string(),
+                )
                 .to_request(),
         )
         .await;
@@ -1178,6 +1181,52 @@ mod tests {
             body
         );
         m_saved_empty.assert();
+
+        // The fallback only applies to the saved Firefly URL. Testing any
+        // other URL without a token is refused before a request is made,
+        // so the saved token cannot be delivered to a caller's server.
+        let mut other = mockito::Server::new_async().await;
+        let m_other = other
+            .mock("GET", mockito::Matcher::Any)
+            .expect(0)
+            .create_async()
+            .await;
+        for payload in [
+            json!({ "url": other.url() }),
+            json!({ "url": other.url(), "token": "" }),
+        ] {
+            let resp = awt::call_service(
+                &service,
+                awt::TestRequest::post()
+                    .uri("/api/settings/test-firefly")
+                    .insert_header(("content-type", "application/json"))
+                    .set_payload(payload.to_string())
+                    .to_request(),
+            )
+            .await;
+            assert_eq!(resp.status(), 400, "no token fallback for another URL");
+            let raw = awt::read_body(resp).await;
+            assert!(!String::from_utf8_lossy(&raw).contains(saved_token));
+        }
+        m_other.assert();
+
+        // A trailing slash on the saved URL still counts as the same URL:
+        // the request is not refused (whether it then connects is up to
+        // the client and the mock).
+        let resp = awt::call_service(
+            &service,
+            awt::TestRequest::post()
+                .uri("/api/settings/test-firefly")
+                .insert_header(("content-type", "application/json"))
+                .set_payload(json!({ "url": format!("{}/", server.url()) }).to_string())
+                .to_request(),
+        )
+        .await;
+        assert_eq!(
+            resp.status(),
+            200,
+            "the saved URL with a trailing slash is allowed"
+        );
 
         // (c) A PATCH that changes another setting and omits firefly_token
         //     leaves the saved token unchanged.
