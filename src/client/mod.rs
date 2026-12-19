@@ -271,6 +271,14 @@ impl FireflyClient {
         self.cache.clear_transaction_chunks();
     }
 
+    /// Test-only: the number of in-flight transaction chunk downloads
+    /// (R2.1). Every download removes its in-flight entry when it ends,
+    /// so this must read 0 after every fetch has settled.
+    #[doc(hidden)]
+    pub fn transaction_in_flight_count_for_test(&self) -> usize {
+        self.cache.transaction_in_flight_count_for_test()
+    }
+
     pub fn clear_accounts_cache(&self) {
         self.cache.clear_accounts();
         info!("Accounts cache cleared");
@@ -3022,6 +3030,13 @@ impl FireflyClient {
     /// in memory (keyed on start/end/type filter only, never on account
     /// filters — those are applied by `fetch_all_transactions` after the
     /// cache). Errors are never cached.
+    ///
+    /// Simultaneous callers for the same chunk share one download (R2):
+    /// the first caller to miss the chunk cache runs the paging loop
+    /// inside the chunk's `OnceCell`; every other caller awaits that same
+    /// cell and receives its result. When the download ends, whether it
+    /// worked or not, the chunk's in-flight marker is removed, so a later
+    /// request starts fresh (a failed download is never cached).
     async fn fetch_chunk(
         &self,
         chunk_start: &str,
@@ -3035,73 +3050,108 @@ impl FireflyClient {
             return Ok(cached);
         }
 
-        let url = format!("{}/v1/transactions", self.base_url());
-        let mut page = 1usize;
-        let page_size = 500usize;
-        // Safety cap: 2000 pages x 500 = 1M transactions per monthly
-        // chunk, far beyond any realistic user. Guards against a
-        // misbehaving upstream that keeps returning full pages.
-        const MAX_PAGES: usize = 2000;
+        // R2: concurrent callers for this chunk share one in-flight
+        // download. The first caller to miss the chunk cache runs the
+        // paging loop below inside `get_or_init`; the others await the
+        // same `OnceCell` and receive its result. The cell stores the
+        // whole `Result` — success or failure — so a caller that reaches
+        // the cell while or after a failed download still gets that
+        // failure instead of running the paging loop a second time. A
+        // fresh download starts only from a fresh cell, and the entry is
+        // removed as soon as the download ends.
+        let in_flight = self
+            .cache
+            .in_flight_transaction_chunk(chunk_start, chunk_end, type_filter);
 
-        let mut items: Vec<serde_json::Value> = Vec::new();
+        let downloaded = in_flight
+            .get_or_init(|| async {
+                let url = format!("{}/v1/transactions", self.base_url());
+                let mut page = 1usize;
+                let page_size = 500usize;
+                // Safety cap: 2000 pages x 500 = 1M transactions per monthly
+                // chunk, far beyond any realistic user. Guards against a
+                // misbehaving upstream that keeps returning full pages.
+                const MAX_PAGES: usize = 2000;
 
-        loop {
-            let mut params = vec![
-                ("start".to_string(), chunk_start.to_string()),
-                ("end".to_string(), chunk_end.to_string()),
-                // Firefly III paginates with `limit` + 1-based `page`;
-                // it has no `offset` parameter (sending one is ignored,
-                // which would re-fetch page 1 on every loop).
-                ("limit".to_string(), page_size.to_string()),
-                ("page".to_string(), page.to_string()),
-            ];
-            if let Some(t) = type_filter {
-                params.push(("type".to_string(), t.to_string()));
+                let mut items: Vec<serde_json::Value> = Vec::new();
+
+                loop {
+                    let mut params = vec![
+                        ("start".to_string(), chunk_start.to_string()),
+                        ("end".to_string(), chunk_end.to_string()),
+                        // Firefly III paginates with `limit` + 1-based `page`;
+                        // it has no `offset` parameter (sending one is ignored,
+                        // which would re-fetch page 1 on every loop).
+                        ("limit".to_string(), page_size.to_string()),
+                        ("page".to_string(), page.to_string()),
+                    ];
+                    if let Some(t) = type_filter {
+                        params.push(("type".to_string(), t.to_string()));
+                    }
+
+                    let response = self
+                        .client
+                        .get(&url)
+                        .headers(self.get_headers()?)
+                        .query(&params)
+                        .send()
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    if !response.status().is_success() {
+                        return Err(format!(
+                            "Failed to fetch transactions: {}",
+                            response.status()
+                        ));
+                    }
+
+                    let json: serde_json::Value =
+                        response.json().await.map_err(|e| e.to_string())?;
+                    let data = json
+                        .get("data")
+                        .and_then(|d| d.as_array())
+                        .cloned()
+                        .unwrap_or_default();
+
+                    if data.is_empty() {
+                        break;
+                    }
+                    let data_len = data.len();
+                    items.extend(data);
+                    page += 1;
+                    if data_len < page_size {
+                        break;
+                    }
+                    if page > MAX_PAGES {
+                        return Err(format!(
+                            "Failed to fetch all transactions for {}..{}: still receiving full pages after {} requests",
+                            chunk_start, chunk_end, MAX_PAGES
+                        ));
+                    }
+                }
+
+                Ok(Arc::new(items))
+            })
+            .await
+            .clone();
+
+        let items = match downloaded {
+            Ok(items) => items,
+            // Never cache a failure: drop the in-flight marker so the
+            // next request downloads the chunk again.
+            Err(e) => {
+                self.cache
+                    .remove_in_flight_transaction_chunk(chunk_start, chunk_end, type_filter);
+                return Err(e);
             }
+        };
 
-            let response = self
-                .client
-                .get(&url)
-                .headers(self.get_headers()?)
-                .query(&params)
-                .send()
-                .await
-                .map_err(|e| e.to_string())?;
-            if !response.status().is_success() {
-                return Err(format!(
-                    "Failed to fetch transactions: {}",
-                    response.status()
-                ));
-            }
-
-            let json: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
-            let data = json
-                .get("data")
-                .and_then(|d| d.as_array())
-                .cloned()
-                .unwrap_or_default();
-
-            if data.is_empty() {
-                break;
-            }
-            let data_len = data.len();
-            items.extend(data);
-            page += 1;
-            if data_len < page_size {
-                break;
-            }
-            if page > MAX_PAGES {
-                return Err(format!(
-                    "Failed to fetch all transactions for {}..{}: still receiving full pages after {} requests",
-                    chunk_start, chunk_end, MAX_PAGES
-                ));
-            }
-        }
-
-        let items = Arc::new(items);
         self.cache
             .set_transaction_chunk(chunk_start, chunk_end, type_filter, items.clone());
-        Ok(items)
+        // The download has ended; removing the in-flight marker is
+        // idempotent, so every caller that observed the result may do it.
+        self.cache
+            .remove_in_flight_transaction_chunk(chunk_start, chunk_end, type_filter);
+        Ok(items.clone())
     }
 
     async fn fetch_all_transactions(

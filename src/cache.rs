@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use log::debug;
 use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use crate::models::Exclusions;
 use crate::storage::PersistentCache;
@@ -12,6 +12,16 @@ struct CacheEntry<T> {
     data: T,
     expires_at: DateTime<Utc>,
 }
+
+/// Marker for one in-flight transaction chunk download (R2): every caller
+/// of the same chunk key shares this `OnceCell`, so exactly one of them
+/// performs the download and the rest await its result. The cell stores
+/// the whole `Result`, success or failure: a failure left the cell empty
+/// (as in `get_or_try_init`), so a waiter reaching it after the download
+/// failed would start a second download; storing the `Err` makes every
+/// waiter of one cell receive exactly one result.
+type InFlightTransactionChunk =
+    Arc<tokio::sync::OnceCell<Result<Arc<Vec<serde_json::Value>>, String>>>;
 
 /// Two-tier cache: in-memory HashMap backed by persistent SQLite storage.
 /// - In-memory: fast, but lost on restart
@@ -46,6 +56,9 @@ pub struct DataCache {
     subscription_spend: RwLock<HashMap<String, CacheEntry<String>>>,
     month_summary: RwLock<HashMap<String, CacheEntry<String>>>,
     transaction_chunks: RwLock<HashMap<String, CacheEntry<Arc<Vec<serde_json::Value>>>>>,
+    /// Memory-only map of chunk downloads in flight (R2.1): concurrent
+    /// callers share one `OnceCell` per key, so only one downloads.
+    in_flight_transaction_chunks: Mutex<HashMap<String, InFlightTransactionChunk>>,
     ttl_seconds: u64,
 }
 
@@ -85,6 +98,7 @@ impl DataCache {
             subscription_spend: RwLock::new(HashMap::new()),
             month_summary: RwLock::new(HashMap::new()),
             transaction_chunks: RwLock::new(HashMap::new()),
+            in_flight_transaction_chunks: Mutex::new(HashMap::new()),
             ttl_seconds,
         }
     }
@@ -1729,6 +1743,50 @@ impl DataCache {
         }
     }
 
+    // ── In-flight transaction chunk downloads (R2) ──────────────────
+
+    /// Get-or-insert the marker for a chunk download that is in flight.
+    /// Every caller with the same (start, end, type filter) gets the same
+    /// `Arc`, so one of them downloads and the rest wait on the shared
+    /// `OnceCell`. Memory only: nothing here touches the SQLite
+    /// `chart_cache` table.
+    pub fn in_flight_transaction_chunk(
+        &self,
+        start: &str,
+        end: &str,
+        type_filter: Option<&str>,
+    ) -> InFlightTransactionChunk {
+        let key = Self::transaction_chunk_key(start, end, type_filter);
+        let mut map = self.in_flight_transaction_chunks.lock().unwrap();
+        map.entry(key)
+            .or_insert_with(|| Arc::new(tokio::sync::OnceCell::new()))
+            .clone()
+    }
+
+    /// Drop a chunk's in-flight marker once its download has ended,
+    /// whether it worked or not. Idempotent: removing a missing key is a
+    /// no-op, and a later download starts from a fresh `OnceCell`.
+    pub fn remove_in_flight_transaction_chunk(
+        &self,
+        start: &str,
+        end: &str,
+        type_filter: Option<&str>,
+    ) {
+        let key = Self::transaction_chunk_key(start, end, type_filter);
+        if let Ok(mut map) = self.in_flight_transaction_chunks.lock() {
+            map.remove(&key);
+        }
+    }
+
+    /// Test-only accessor for the number of in-flight chunk downloads.
+    #[doc(hidden)]
+    pub fn transaction_in_flight_count_for_test(&self) -> usize {
+        self.in_flight_transaction_chunks
+            .lock()
+            .map(|m| m.len())
+            .unwrap_or(0)
+    }
+
     /// Test-only accessor for the number of cached transaction chunks.
     #[doc(hidden)]
     pub fn transaction_chunk_count_for_test(&self) -> usize {
@@ -1922,5 +1980,70 @@ mod tests {
         assert!(cache
             .get_transaction_chunk("2024-01-01", "2024-01-31", None)
             .is_none());
+    }
+
+    #[test]
+    fn test_in_flight_chunk_get_or_insert_shares_one_arc_per_key() {
+        let _guard = TEST_MUTEX.lock().unwrap();
+        init_test_data_dir();
+        let cache = DataCache::new(300);
+
+        let first = cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        let second = cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        // Same key -> the same Arc, so one download serves every caller.
+        assert!(Arc::ptr_eq(&first, &second));
+
+        // The key is (start, end, type filter): each variation gets its
+        // own entry, like the chunk cache key.
+        let filtered =
+            cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", Some("withdrawals"));
+        assert!(!Arc::ptr_eq(&first, &filtered));
+        let other_month = cache.in_flight_transaction_chunk("2024-02-01", "2024-02-29", None);
+        assert!(!Arc::ptr_eq(&first, &other_month));
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 3);
+    }
+
+    #[test]
+    fn test_in_flight_chunk_removal_drops_entry() {
+        let _guard = TEST_MUTEX.lock().unwrap();
+        init_test_data_dir();
+        let cache = DataCache::new(300);
+
+        let first = cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        cache.in_flight_transaction_chunk("2024-02-01", "2024-02-29", None);
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 2);
+
+        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 1);
+
+        // Idempotent: removing the same key again, and removing a key that
+        // was never inserted, are no-ops.
+        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        cache.remove_in_flight_transaction_chunk("2099-01-01", "2099-01-31", None);
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 1);
+
+        // After removal a new download starts from a fresh cell, not the
+        // dropped one.
+        let fresh = cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        assert!(!Arc::ptr_eq(&first, &fresh));
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 2);
+    }
+
+    #[test]
+    fn test_in_flight_chunk_count_tracks_size() {
+        let _guard = TEST_MUTEX.lock().unwrap();
+        init_test_data_dir();
+        let cache = DataCache::new(300);
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 0);
+
+        cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", Some("withdrawals"));
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 2);
+
+        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 1);
+
+        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", Some("withdrawals"));
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 0);
     }
 }
