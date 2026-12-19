@@ -5,11 +5,14 @@
     python3 tools/agents/generate_agents.py                  # rewrite the repo copies
     python3 tools/agents/generate_agents.py --check          # CI: fail when stale
     python3 tools/agents/generate_agents.py --install-global # copy into ~/.kiro/agents
+    python3 tools/agents/generate_agents.py --check-global   # fail when ~/.kiro/agents is stale
 
 The prompt is inlined (role prompt + common.md), because some Crew harnesses
 (Codex, OpenCode) do not read `file://` resources from a spec. The Task Runner
-plans outside the repo, so it only finds agents in ~/.kiro/agents: the
-dispatcher runs --install-global from main every tick.
+plans outside the repo, so it only finds agents in ~/.kiro/agents. Crew seals
+that folder read-only inside its sandbox (crons included), so only the operator
+can run --install-global; the dispatcher runs --check-global every tick and
+says when the copy is stale.
 
 The `permissions` rules apply where Crew's gate sees each tool call (OpenCode,
 kiro-cli/KAS); Codex runs most calls itself and ignores them. See
@@ -90,6 +93,14 @@ def main(argv: list[str]) -> int:
     if missing:
         print(f"No description for role(s) {missing}; add them to DESCRIPTIONS.")
         return 1
+    if "--check-global" in argv:
+        home = Path.home() / ".kiro" / "agents"
+        stale = [r for r in roles
+                 if not (home / f"{r}.json").is_file() or (home / f"{r}.json").read_text() != render(r, ownership)]
+        if stale:
+            print(f"stale or missing in {home}: {', '.join(stale)}")
+            return 1
+        return 0
     if "--install-global" in argv:
         home = Path.home() / ".kiro" / "agents"
         home.mkdir(parents=True, exist_ok=True)
