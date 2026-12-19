@@ -10,7 +10,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
 - Every new test fails on the code before your change and passes after it.
   Say in the PR description how you checked.
 
-- [ ] 1. Stop returning the Firefly token from the settings API
+- [x] 1. Stop returning the Firefly token from the settings API
   - Agent: `backend-dev` · Depends on: none
   - Scope: `src/models/settings.rs`, `src/handlers/settings.rs`, `tests/settings_test.rs`, `docs/src/14-settings.md`
   - Acceptance:
