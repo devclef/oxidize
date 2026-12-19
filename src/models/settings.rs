@@ -18,6 +18,7 @@
 //! serialization, and [`SettingsResponse`] reports only
 //! `firefly_token_set` / `firefly_token_hint`.
 
+use reqwest::header::HeaderValue;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{Config, FireflyUrl};
@@ -332,13 +333,27 @@ pub struct SettingsUpdate {
 impl SettingsUpdate {
     /// Validate this update against the known account types and the current
     /// effective state (saved settings + env-based defaults). Rejects
-    /// invalid URLs, unknown account types, out-of-range TTLs and
-    /// time-range/default mismatches.
+    /// invalid URLs, tokens that are not valid HTTP header values, unknown
+    /// account types, out-of-range TTLs and time-range/default mismatches.
     pub fn validate(&self, current: &Settings, config: &Config) -> Result<(), String> {
         if let Some(raw) = self.firefly_url.as_deref() {
             let trimmed = raw.trim();
             if !trimmed.is_empty() {
                 FireflyUrl::validate(trimmed.to_string())?;
+            }
+        }
+
+        // The token is sent verbatim in the Authorization header, so it
+        // must be a valid HTTP header value: refuse control characters,
+        // newlines and other invalid bytes before anything is saved. An
+        // empty value is fine — it leaves the saved token unchanged.
+        if let Some(raw) = self.firefly_token.as_deref() {
+            if HeaderValue::from_str(&format!("Bearer {}", raw)).is_err() {
+                return Err(
+                    "firefly_token: contains characters that are not valid in an HTTP header \
+                     value"
+                        .to_string(),
+                );
             }
         }
 
@@ -460,6 +475,73 @@ impl SettingsUpdate {
         if let Some(v) = self.default_time_range {
             let t = v.trim().to_string();
             current.default_time_range = if t.is_empty() { None } else { Some(t) };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_config() -> Config {
+        Config {
+            firefly_url: FireflyUrl::validate("https://firefly.example.com/api".to_string())
+                .unwrap(),
+            firefly_token: "env_token".to_string(),
+            host: "127.0.0.1".to_string(),
+            port: 8080,
+            account_types: vec!["asset".to_string()],
+            auto_fetch_accounts: false,
+            data_dir: "/tmp".to_string(),
+            cache_ttl: 300,
+            time_ranges: vec!["30d".to_string()],
+            default_time_range: "30d".to_string(),
+        }
+    }
+
+    fn update_with_token(token: &str) -> SettingsUpdate {
+        SettingsUpdate {
+            firefly_token: Some(token.to_string()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn validate_rejects_tokens_that_are_not_valid_header_values() {
+        let config = test_config();
+        let current = Settings::default();
+
+        for bad in [
+            "abc\ndef",
+            "abc\n",
+            "\nabc",
+            "abc\r\nX-Injected: 1",
+            "abc\u{1}",
+            "abc\u{7}\u{7}",
+        ] {
+            let err = update_with_token(bad)
+                .validate(&current, &config)
+                .expect_err("token with control characters must be rejected");
+            assert!(
+                err.contains("firefly_token"),
+                "unexpected error for {bad:?}: {err}"
+            );
+            assert!(
+                !err.contains(bad),
+                "error must not echo the token for {bad:?}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_accepts_valid_tokens_and_empty_value() {
+        let config = test_config();
+        let current = Settings::default();
+
+        for good in ["abc123XYZ-_.~", "", "   "] {
+            update_with_token(good)
+                .validate(&current, &config)
+                .expect("valid token must pass validation");
         }
     }
 }
