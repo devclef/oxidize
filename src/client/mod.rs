@@ -263,6 +263,14 @@ impl FireflyClient {
         info!("Cache cleared");
     }
 
+    /// Test-only: drop the in-memory transaction chunk cache without
+    /// touching the other caches, so a test can force a refetch of raw
+    /// transactions while keeping cached summaries in place.
+    #[doc(hidden)]
+    pub fn clear_transaction_chunk_cache_for_test(&self) {
+        self.cache.clear_transaction_chunks();
+    }
+
     pub fn clear_accounts_cache(&self) {
         self.cache.clear_accounts();
         info!("Accounts cache cleared");
