@@ -31,7 +31,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Vitest tests cover all three, with `fetch` mocked.
   - _Requirements: R2.1, R2.2, R2.3, R2.4_
 
-- [ ] 3. Reject tokens that are not valid header values
+- [x] 3. Reject tokens that are not valid header values
   - Agent: `backend-dev` · Depends on: 1
   - Scope: `src/client/mod.rs`, `src/models/settings.rs`, `src/handlers/settings.rs`, one new test file under `tests/`
   - Acceptance:
