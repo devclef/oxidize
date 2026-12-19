@@ -54,6 +54,7 @@ mod tests {
             auto_fetch_accounts: false,
             data_dir: "/tmp".to_string(),
             cache_ttl: 300,
+            firefly_timeout: 60,
             time_ranges: vec!["30d".to_string()],
             default_time_range: "30d".to_string(),
         }
@@ -64,7 +65,9 @@ mod tests {
             init_storage_once();
             awt::init_service(
                 App::new()
-                    .app_data(web::Data::new(FireflyClient::new(make_test_config())))
+                    .app_data(web::Data::new(
+                        FireflyClient::new(make_test_config()).unwrap(),
+                    ))
                     .app_data(web::Data::new(make_test_config()))
                     .service(settings_page)
                     .service(get_settings_api)

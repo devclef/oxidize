@@ -53,6 +53,7 @@ mod tests {
             auto_fetch_accounts: false,
             data_dir: "/tmp".to_string(),
             cache_ttl: 300,
+            firefly_timeout: 60,
             time_ranges: vec!["30d".to_string()],
             default_time_range: "30d".to_string(),
         }
@@ -187,7 +188,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         clear_labels();
@@ -251,7 +252,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         clear_labels();
@@ -329,7 +330,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let mut server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         clear_labels();
@@ -439,7 +440,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         let req = awt::TestRequest::get()
@@ -454,7 +455,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let mut server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         clear_labels();
@@ -543,7 +544,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let mut server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         clear_labels();
@@ -615,7 +616,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let mut server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         clear_labels();
@@ -727,7 +728,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let mut server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         clear_labels();
@@ -789,7 +790,7 @@ mod tests {
         let _guard = TEST_LOCK.lock().unwrap();
         let server = mockito::Server::new_async().await;
         let config = make_test_config(server.url());
-        let client = web::Data::new(FireflyClient::new(config.clone()));
+        let client = web::Data::new(FireflyClient::new(config.clone()).unwrap());
         let app = build_app!(config, client);
 
         // Disable via the settings API (PATCH /api/settings).

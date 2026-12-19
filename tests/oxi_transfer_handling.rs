@@ -26,6 +26,7 @@ mod tests {
             auto_fetch_accounts: false,
             data_dir: "/tmp".to_string(),
             cache_ttl: 300,
+            firefly_timeout: 60,
             time_ranges: vec!["30d".to_string()],
             default_time_range: "30d".to_string(),
         }
@@ -99,7 +100,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         // Only account 1 (checking) is selected
         let chart = client
@@ -184,7 +185,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         // Both accounts 1 and 2 are selected
         let chart = client
@@ -252,7 +253,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let flows = client
             .get_sankey_flows(
@@ -328,7 +329,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         // Both accounts selected
         let flows = client
@@ -401,7 +402,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let flows = client
             .get_sankey_flows(
@@ -476,7 +477,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let flows = client
             .get_sankey_flows(
@@ -582,7 +583,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let chart = client
             .get_expenses_by_category(

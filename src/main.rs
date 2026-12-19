@@ -20,7 +20,10 @@ async fn main() -> std::io::Result<()> {
     // Initialize storage with data directory
     storage::init_data_dir(config.data_dir.clone());
 
-    let firefly_client = web::Data::new(FireflyClient::new(config.clone()));
+    let firefly_client = web::Data::new(
+        FireflyClient::new(config.clone())
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?,
+    );
 
     HttpServer::new(move || {
         App::new()

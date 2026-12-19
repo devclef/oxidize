@@ -29,6 +29,7 @@ mod tests {
             auto_fetch_accounts: false,
             data_dir: "/tmp".to_string(),
             cache_ttl: 300,
+            firefly_timeout: 60,
             time_ranges: vec!["30d".to_string()],
             default_time_range: "30d".to_string(),
         }
@@ -257,7 +258,7 @@ mod tests {
         let (y, m) = past_month();
         let mut server = mockito::Server::new_async().await;
         serve(&mut server, &completed_fixture(y, m)).await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let s = client
             .get_month_summary(y, m, None, None, &Exclusions::new(vec![], vec![]))
             .await
@@ -345,7 +346,7 @@ mod tests {
         let (y, m) = past_month();
         let mut server = mockito::Server::new_async().await;
         serve(&mut server, &completed_fixture(y, m)).await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let s = client
             .get_month_summary(
                 y,
@@ -420,7 +421,7 @@ mod tests {
             },
         )
         .await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let s = client
             .get_month_summary(y, m, None, None, &Exclusions::new(vec![], vec![]))
             .await
@@ -469,7 +470,7 @@ mod tests {
             },
         )
         .await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let s = client
             .get_month_summary(y, m, None, None, &Exclusions::new(vec![], vec![]))
             .await
@@ -486,7 +487,7 @@ mod tests {
         let (y, m) = past_month();
         let mut server = mockito::Server::new_async().await;
         let txs_mock = serve(&mut server, &completed_fixture(y, m)).await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let none = Exclusions::new(vec![], vec![]);
 
         let first = client

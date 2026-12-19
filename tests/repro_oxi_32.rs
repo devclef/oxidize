@@ -58,6 +58,7 @@ mod tests {
             auto_fetch_accounts: false,
             data_dir: "/tmp".to_string(),
             cache_ttl: 300,
+            firefly_timeout: 60,
             time_ranges: vec![
                 "7d".to_string(),
                 "30d".to_string(),
@@ -69,7 +70,7 @@ mod tests {
             default_time_range: "30d".to_string(),
         };
 
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         // Test None
         let accounts_none: Vec<oxidize::models::SimpleAccount> =

@@ -33,6 +33,7 @@ pub struct Config {
     pub auto_fetch_accounts: bool,
     pub data_dir: String,
     pub cache_ttl: u64,
+    pub firefly_timeout: u64,
     pub time_ranges: Vec<String>,
     pub default_time_range: String,
 }
@@ -78,6 +79,16 @@ impl Config {
             .parse::<u64>()
             .unwrap_or(3600);
 
+        // Parse FIREFLY_TIMEOUT_SECS: request timeout for Firefly III HTTP
+        // calls in seconds (default: 60; missing, unparseable, or values
+        // below the minimum of 1 fall back to 60)
+        let firefly_timeout = env::var("FIREFLY_TIMEOUT_SECS")
+            .unwrap_or_else(|_| "60".to_string())
+            .parse::<u64>()
+            .ok()
+            .filter(|v| *v >= 1)
+            .unwrap_or(60);
+
         // Parse TIME_RANGES: comma-separated list of relative time range presets
         let time_ranges = env::var("TIME_RANGES")
             .unwrap_or_else(|_| "7d,30d,3m,6m,1y,ytd".to_string())
@@ -99,6 +110,7 @@ impl Config {
             auto_fetch_accounts,
             data_dir,
             cache_ttl,
+            firefly_timeout,
             time_ranges,
             default_time_range,
         }
@@ -151,6 +163,7 @@ impl Config {
                 .unwrap_or(self.auto_fetch_accounts),
             data_dir: self.data_dir.clone(),
             cache_ttl,
+            firefly_timeout: self.firefly_timeout,
             time_ranges,
             default_time_range,
         }

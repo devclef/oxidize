@@ -137,6 +137,7 @@ mod tests {
             auto_fetch_accounts: false,
             data_dir: "/tmp".to_string(),
             cache_ttl: 300,
+            firefly_timeout: 60,
             time_ranges: vec!["30d".to_string()],
             default_time_range: "30d".to_string(),
         }
@@ -535,7 +536,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
         let summary = client
             .get_month_summary(y, m, None, None, &Exclusions::new(vec![], vec![]))
             .await
@@ -837,7 +838,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
         let summary = client
             .get_month_summary(y, m, None, None, &Exclusions::new(vec![], vec![]))
             .await
@@ -989,7 +990,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
         let exclusions = Exclusions::new(vec!["Cars".to_string()], vec![]);
         let summary = client
             .get_month_summary(y, m, None, None, &exclusions)
@@ -1143,7 +1144,7 @@ mod tests {
         let mut server = mockito::Server::new_async().await;
         let body = month_fixture_3accts(y, m).to_string();
         mock_summary_server(&mut server, &body).await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let none = None;
         let no_excl = Exclusions::new(vec![], vec![]);
 
@@ -1246,7 +1247,7 @@ mod tests {
             .with_body(month_fixture_3accts(y, m).to_string())
             .create_async()
             .await;
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
 
         let sum = |line: &oxidize::models::chart::ChartLine, label: &str| -> f64 {
             line.iter()
@@ -1290,7 +1291,7 @@ mod tests {
     async fn test_month_summary_rejects_future_month() {
         let server = mockito::Server::new_async().await;
         let url = server.url();
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
         let err = client
             .get_month_summary(2099, 12, None, None, &Exclusions::new(vec![], vec![]))
             .await
@@ -1302,7 +1303,7 @@ mod tests {
     async fn test_month_summary_rejects_invalid_month() {
         let server = mockito::Server::new_async().await;
         let url = server.url();
-        let client = FireflyClient::new(make_test_config(url));
+        let client = FireflyClient::new(make_test_config(url)).unwrap();
         let err = client
             .get_month_summary(2026, 13, None, None, &Exclusions::new(vec![], vec![]))
             .await

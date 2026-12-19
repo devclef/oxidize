@@ -36,6 +36,7 @@ mod tests {
             auto_fetch_accounts: false,
             data_dir: "/tmp".to_string(),
             cache_ttl: 300,
+            firefly_timeout: 60,
             time_ranges: vec!["30d".to_string()],
             default_time_range: "30d".to_string(),
         }
@@ -98,7 +99,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let line = client
             .get_net_worth(
                 Some("2026-01-01".to_string()),
@@ -176,7 +177,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let line = client
             .get_net_worth(
                 Some("2026-01-01".to_string()),
@@ -225,7 +226,7 @@ mod tests {
             .create_async()
             .await;
 
-        let client = FireflyClient::new(make_test_config(server.url()));
+        let client = FireflyClient::new(make_test_config(server.url())).unwrap();
         let line = client
             .get_net_worth(
                 Some("2026-01-01".to_string()),

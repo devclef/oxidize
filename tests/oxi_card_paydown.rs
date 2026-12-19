@@ -21,6 +21,7 @@ mod tests {
             auto_fetch_accounts: false,
             data_dir: "/tmp".to_string(),
             cache_ttl: 300,
+            firefly_timeout: 60,
             time_ranges: vec!["30d".to_string()],
             default_time_range: "30d".to_string(),
         }
@@ -244,7 +245,7 @@ mod tests {
         mock_balance_history(&mut server, json!([])).await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let result = client
             .get_card_paydown(
@@ -319,7 +320,7 @@ mod tests {
         mock_balance_history(&mut server, json!([])).await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let result = client
             .get_card_paydown(
@@ -400,7 +401,7 @@ mod tests {
         mock_balance_history(&mut server, json!([])).await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let result = client
             .get_card_paydown(
@@ -535,7 +536,7 @@ mod tests {
         mock_accounts(&mut server, default_accounts_mock()).await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let result = client
             .get_card_paydown(
@@ -681,7 +682,7 @@ mod tests {
         mock_accounts(&mut server, default_accounts_mock()).await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let result = client
             .get_card_paydown(
@@ -831,7 +832,7 @@ mod tests {
         mock_accounts(&mut server, default_accounts_mock()).await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         // Select BOTH the card and the funding account.
         let result = client
@@ -942,7 +943,7 @@ mod tests {
         mock_accounts(&mut server, default_accounts_mock()).await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let result = client
             .get_card_paydown(
@@ -979,7 +980,7 @@ mod tests {
         let server = mockito::Server::new_async().await;
 
         let config = make_test_config(server.url());
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let result = client
             .get_card_paydown(
@@ -1024,7 +1025,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let result = client
             .get_card_paydown(
@@ -1132,7 +1133,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let result = client
             .get_card_paydown(
@@ -1180,7 +1181,7 @@ mod tests {
         .await;
 
         let config = make_test_config(url);
-        let client = FireflyClient::new(config);
+        let client = FireflyClient::new(config).unwrap();
 
         let result = client
             .get_card_paydown(
