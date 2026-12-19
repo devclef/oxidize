@@ -24,7 +24,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - The chunk cache is not written to the SQLite `chart_cache` table.
   - _Requirements: R1.1, R1.2, R1.3, R1.4, R1.5_
 
-- [ ] 2. Share one download between simultaneous requests
+- [x] 2. Share one download between simultaneous requests
   - Agent: `backend-dev` · Depends on: 1
   - Scope: `src/client/mod.rs`, `src/cache.rs`, one new test file under `tests/`
   - Acceptance:
