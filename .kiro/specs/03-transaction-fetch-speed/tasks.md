@@ -11,7 +11,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
   Say in the PR description how you checked.
 - Read `requirements.md` and `design.md` in this folder first.
 
-- [ ] 1. Cache raw transactions per month chunk
+- [x] 1. Cache raw transactions per month chunk
   - Agent: `backend-dev` · Depends on: none
   - Scope: `src/client/mod.rs`, `src/cache.rs`, one new test file under `tests/`
   - Acceptance:
