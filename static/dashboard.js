@@ -70,6 +70,29 @@ function appendExclusionParams(params, exclusions) {
     for (const b of exclusions?.budgets || []) params.append('exclude_budgets[]', b);
 }
 
+// Run `fn` over `items` with at most `limit` calls in flight at once
+// (a pool of `limit` workers over a shared index). A rejection from one
+// item is caught so it cannot stop the pool or escape as an unhandled
+// rejection; it is logged and the pool moves on.
+async function runLimited(items, limit, fn) {
+    let next = 0;
+    const workers = [];
+    for (let i = 0; i < Math.min(limit, items.length); i++) {
+        workers.push((async () => {
+            for (;;) {
+                const index = next++;
+                if (index >= items.length) return;
+                try {
+                    await fn(items[index], index);
+                } catch (e) {
+                    console.error('runLimited: an item failed:', e);
+                }
+            }
+        })());
+    }
+    await Promise.all(workers);
+}
+
 // ── Dashboard management ──────────────────────────────────────────────
 
 async function fetchDashboards() {
@@ -210,11 +233,8 @@ function refreshDashboardDateInputs() {
 async function refreshWidgetsUsingDashboardRange() {
     const allAccounts = await fetchAccounts();
     const allGroups = await fetchDashboardGroups();
-    for (const w of widgetsCache) {
-        if ((w.date_range_source || 'custom') === 'dashboard') {
-            await renderWidgetChart(w, w.id, allAccounts, allGroups);
-        }
-    }
+    const widgets = widgetsCache.filter(w => (w.date_range_source || 'custom') === 'dashboard');
+    await runLimited(widgets, 4, w => renderWidgetChart(w, w.id, allAccounts, allGroups));
 }
 
 function populateDashboardDateInputs() {
@@ -3917,12 +3937,13 @@ async function renderDashboard() {
         widgets.map(widget => buildWidgetCardHtml(widget, context)).join('') +
         '</div>';
 
-    // Render charts for each widget
-    for (const widget of widgets) {
-        await renderWidgetChart(widget, widget.id, allAccounts, allGroups);
-    }
-
+    // Wire settings for every widget before any chart loads, so the
+    // controls are usable while the charts render in the background
     widgets.forEach(widget => wireWidgetSettings(widget, context));
+
+    // Render the charts through a 4-wide pool: one slow or failing
+    // widget must not hold up the rest
+    await runLimited(widgets, 4, widget => renderWidgetChart(widget, widget.id, allAccounts, allGroups));
 
     // Initialize SortableJS for drag-and-drop reordering (only if unlocked)
     dashboardGrid = document.querySelector('.dashboard-grid');
