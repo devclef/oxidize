@@ -22,4 +22,7 @@ dirs = "7.0"
 
 [dev-dependencies]
 mockito = "1.2"
+# tempfile: test database isolation for tests/oxi_89_invalid_token.rs
+# (issue #89); already in the lock tree as a transitive dependency.
+tempfile = "3"
 tokio-test = "0.4"
