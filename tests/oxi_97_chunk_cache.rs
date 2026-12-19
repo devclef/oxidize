@@ -17,12 +17,13 @@ mod tests {
     use serde_json::json;
     use std::sync::{LazyLock, Once, OnceLock};
 
-    /// All tests run one at a time. The chunk-cache tests never initialize
-    /// storage, but `chunk_cache_not_written_to_sqlite` sets the
-    /// process-wide DATA_DIR (a OnceLock), and the summary caches of the
-    /// other tests write through the same persistent cache once DATA_DIR
-    /// exists. Serializing the tests keeps that COUNT(*) deterministic no
-    /// matter which order the harness picks.
+    /// All tests run one at a time, which keeps the `chart_cache` COUNT(*)
+    /// check deterministic no matter which order the harness picks. That is
+    /// not enough on its own: the summary caches are two-tier, and once the
+    /// storage test sets the process-wide DATA_DIR they write through to
+    /// the shared `chart_cache` table. Each test therefore also calls
+    /// `reset_shared_persistent_cache` before it runs, so a test is never
+    /// served a summary another test persisted.
     static TEST_LOCK: LazyLock<tokio::sync::Mutex<()>> =
         LazyLock::new(|| tokio::sync::Mutex::new(()));
 
@@ -39,6 +40,24 @@ mod tests {
             let dir = TEMP_DIR.get_or_init(|| tempfile::tempdir().expect("create temp dir"));
             oxidize::storage::init_data_dir(dir.path().to_string_lossy().into_owned());
         });
+    }
+
+    /// Drop every row of the persistent SQLite `chart_cache`.
+    ///
+    /// `DATA_DIR` is a process-wide `OnceLock`: once
+    /// `chunk_cache_not_written_to_sqlite` initializes storage, the
+    /// two-tier summary caches write through to the shared `chart_cache`
+    /// table for the rest of the binary. Two of these tests call
+    /// `get_earned_spent` over the same range with the same filters, so
+    /// they share one summary-cache key. The harness runs the tests in an
+    /// order it picks, and serializing them with `TEST_LOCK` does not stop
+    /// one test from being served the summary another test persisted: its
+    /// first call then skips a download the `.expect(n)` mock counts.
+    /// Clearing the persistent cache before each test makes every test
+    /// start from an empty cache, so no test can ride another's download.
+    /// It is a no-op while `DATA_DIR` is unset.
+    fn reset_shared_persistent_cache() {
+        oxidize::storage::PersistentCache::clear_all();
     }
 
     /// Helper to create a test config pointing to a mockito server.
@@ -239,6 +258,7 @@ mod tests {
     #[tokio::test]
     async fn earned_spent_then_expenses_share_one_download() {
         let _guard = TEST_LOCK.lock().await;
+        reset_shared_persistent_cache();
         let mut server = mock_server().await;
         // Exactly one download for the January chunk, shared by both calls.
         let _txs_mock = server
@@ -302,6 +322,7 @@ mod tests {
     #[tokio::test]
     async fn account_filters_share_one_download() {
         let _guard = TEST_LOCK.lock().await;
+        reset_shared_persistent_cache();
         let mut server = mock_server().await;
         // Exactly one download for the January chunk, shared by both calls.
         let _txs_mock = server
@@ -361,6 +382,7 @@ mod tests {
     #[tokio::test]
     async fn overlapping_ranges_only_fetch_new_month() {
         let _guard = TEST_LOCK.lock().await;
+        reset_shared_persistent_cache();
         let mut server = mock_server().await;
         let empty = json!({ "data": [] }).to_string();
 
@@ -422,6 +444,7 @@ mod tests {
     #[tokio::test]
     async fn clear_all_forces_refetch() {
         let _guard = TEST_LOCK.lock().await;
+        reset_shared_persistent_cache();
         let mut server = mock_server().await;
         // Two downloads: one before the clear, one after it.
         let _txs_mock = server
@@ -480,6 +503,7 @@ mod tests {
     #[tokio::test]
     async fn chunk_cache_not_written_to_sqlite() {
         let _guard = TEST_LOCK.lock().await;
+        reset_shared_persistent_cache();
         init_storage_once();
 
         let mut server = mock_server().await;
