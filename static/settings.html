@@ -83,6 +83,7 @@
 
         <div class="setting-actions">
             <button id="firefly-test" class="ghost-btn">Test connection</button>
+            <button id="firefly-clear-token" class="ghost-btn" hidden>Use the environment token</button>
         </div>
         <p id="firefly-status" class="setting-status" role="status" aria-live="polite"></p>
     </section>
@@ -307,6 +308,7 @@
             fireflyToken: document.getElementById('firefly-token'),
             fireflySave: document.getElementById('firefly-save'),
             fireflyTest: document.getElementById('firefly-test'),
+            fireflyClearToken: document.getElementById('firefly-clear-token'),
             fireflyStatus: document.getElementById('firefly-status'),
             accountChecks: document.getElementById('account-type-checks'),
             autoFetch: document.getElementById('auto-fetch-toggle'),
@@ -345,6 +347,15 @@
 
         function parseRanges(str) {
             return String(str || '').split(',').map(s => s.trim()).filter(Boolean);
+        }
+
+        // The token itself never arrives from the API (it stays on the
+        // server); firefly_token_set / firefly_token_hint describe it here.
+        function fireflyTokenPlaceholder(s) {
+            if (!s.firefly_token_set) return 'JWT access token';
+            return s.firefly_token_hint
+                ? 'Saved token …' + s.firefly_token_hint + ' — leave blank to keep'
+                : 'Token saved — leave blank to keep';
         }
 
         function patchSettings(body, statusEl, okMsg) {
@@ -414,7 +425,9 @@
                         if (el) el.checked = !!s[f.key];
                     }
                     els.fireflyUrl.value = s.firefly_url || '';
-                    els.fireflyToken.value = s.firefly_token || '';
+                    els.fireflyToken.value = '';
+                    els.fireflyToken.placeholder = fireflyTokenPlaceholder(s);
+                    els.fireflyClearToken.hidden = !s.firefly_token_set;
                     renderAccountTypeChecks(s.account_type_options || []);
                     const enabledTypes = s.account_types || [];
                     for (const input of els.accountChecks.querySelectorAll('input')) {
@@ -469,11 +482,13 @@
         }
 
         els.fireflySave.addEventListener('click', () => {
+            const body = { firefly_url: els.fireflyUrl.value.trim() };
+            const token = els.fireflyToken.value.trim();
+            // Never send an empty token: saving other settings must not
+            // overwrite the saved one.
+            if (token) body.firefly_token = token;
             patchSettings(
-                {
-                    firefly_url: els.fireflyUrl.value.trim(),
-                    firefly_token: els.fireflyToken.value.trim()
-                },
+                body,
                 els.fireflyStatus,
                 'Saved — new connection settings are in effect (cached data was cleared).'
             );
@@ -481,13 +496,14 @@
 
         els.fireflyTest.addEventListener('click', () => {
             flashIn(els.fireflyStatus, 'Testing connection…');
+            const body = { url: els.fireflyUrl.value.trim() };
+            // An empty field tests the saved/env token server-side.
+            const token = els.fireflyToken.value.trim();
+            if (token) body.token = token;
             fetch('/api/settings/test-firefly', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    url: els.fireflyUrl.value.trim(),
-                    token: els.fireflyToken.value.trim()
-                })
+                body: JSON.stringify(body)
             })
                 .then(r => {
                     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -501,6 +517,17 @@
                     flashIn(els.fireflyStatus, err.message || 'Could not test the connection.', true);
                     toast('Could not test the connection', 'error');
                 });
+        });
+
+        els.fireflyClearToken.addEventListener('click', () => {
+            patchSettings(
+                { firefly_token_clear: true },
+                els.fireflyStatus,
+                'Saved — the server environment token is used again.'
+            ).then(() => {
+                els.fireflyToken.value = '';
+                loadSettings();
+            });
         });
 
         els.accountsSave.addEventListener('click', () => {
