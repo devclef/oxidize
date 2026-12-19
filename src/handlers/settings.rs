@@ -87,6 +87,27 @@ fn build_response(settings: &Settings, config: &Config) -> SettingsResponse {
     SettingsResponse::new(settings, config)
 }
 
+/// Whether two Firefly base URLs are the same, ignoring surrounding
+/// whitespace, trailing slashes and the case of the scheme and host.
+fn same_firefly_url(a: &str, b: &str) -> bool {
+    fn norm(u: &str) -> String {
+        let u = u.trim().trim_end_matches('/');
+        match u.split_once("://") {
+            Some((scheme, rest)) => {
+                let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+                format!(
+                    "{}://{}/{}",
+                    scheme.to_ascii_lowercase(),
+                    host.to_ascii_lowercase(),
+                    path
+                )
+            }
+            None => u.to_string(),
+        }
+    }
+    norm(a) == norm(b)
+}
+
 /// POST /api/settings/test-firefly — check whether the given URL/token
 /// combination can actually be used (settings page "Test connection").
 /// A missing or empty `token` tests the token that is in effect (the
@@ -109,8 +130,18 @@ pub async fn test_firefly_api(
         return HttpResponse::BadRequest().json(serde_json::json!({ "message": e }));
     }
 
+    // An empty token means "test the token in effect", which the page
+    // cannot see. Only send it to the Firefly URL it belongs to: falling
+    // back for any URL would let one unauthenticated request deliver the
+    // saved token to a server of the caller's choosing.
     let token = if token.is_empty() {
-        Config::effective(&config).firefly_token
+        let effective = Config::effective(&config);
+        if !same_firefly_url(&url, effective.firefly_url.as_str()) {
+            return HttpResponse::BadRequest().json(serde_json::json!({
+                "message": "Enter the token to test a URL other than the saved one."
+            }));
+        }
+        effective.firefly_token
     } else {
         token
     };
