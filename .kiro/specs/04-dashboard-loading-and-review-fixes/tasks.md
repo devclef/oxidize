@@ -87,7 +87,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Test: a `popstate` event with another id in the address switches to it without calling `pushState`.
   - _Requirements: R8.1, R8.2_
 
-- [ ] 9. Remember selections on Budget Comparison and Avg Cost
+- [x] 9. Remember selections on Budget Comparison and Avg Cost
   - Agent: `frontend-dev` · Depends on: 4
   - Scope: `static/budget-comparison.html`, `static/avg-cost.html`, one new test file under `static/`
   - Acceptance:
