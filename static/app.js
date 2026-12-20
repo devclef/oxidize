@@ -227,7 +227,7 @@ async function fetchAccounts() {
         }
 
         // Update account count badge
-        document.getElementById('account-count').textContent = allAccounts.length + ' accounts';
+        document.getElementById('account-count').textContent = allAccounts.length + (allAccounts.length === 1 ? ' account' : ' accounts');
 
         let html = '<div class="account-list">';
         allAccounts.forEach(account => {
@@ -240,7 +240,7 @@ async function fetchAccounts() {
                         <span class="account-type-tag">${account.account_type}</span>
                     </div>
                     <span class="account-balance ${isNegative ? 'negative' : ''}">
-                        ${account.currency}${account.balance}
+                        ${account.currency}${OxiUI.formatCurrency(parseFloat(account.balance))}
                     </span>
                 </div>
             `;
