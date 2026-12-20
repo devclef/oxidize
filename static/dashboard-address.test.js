@@ -94,6 +94,15 @@ describe('dashboard address selection', () => {
         expect(activeNavNames()).toEqual(['Gamma']);
     });
 
+    it('writes the selected dashboard into the initial history entry', async () => {
+        localStorage.setItem('oxidize_current_dashboard', 'dash_b');
+        const replaceState = vi.spyOn(window.history, 'replaceState');
+
+        await window.__oxiDashAddress.loadDashboards();
+
+        expect(replaceState).toHaveBeenCalledWith(null, '', '/dashboard?d=dash_b');
+    });
+
     it('falls back to the stored dashboard when ?d= is unknown', async () => {
         localStorage.setItem('oxidize_current_dashboard', 'dash_b');
         window.history.replaceState(null, '', '/dashboard?d=missing');
