@@ -33,7 +33,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - No entry stays in the in-flight map after a download ends.
   - _Requirements: R2.1, R2.2_
 
-- [ ] 3. Fetch month chunks four at a time
+- [x] 3. Fetch month chunks four at a time
   - Agent: `backend-dev` · Depends on: 2
   - Scope: `src/client/mod.rs`, `Cargo.toml`, `Cargo.lock`, one new test file under `tests/`
   - Acceptance:
