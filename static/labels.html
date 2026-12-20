@@ -1362,6 +1362,57 @@
             if ($('tx-label').value) loadTransactions();
         }
 
+        // ── Remember panel choices ─────────────────────────────────────
+
+        const PANEL_CHOICES_KEY = 'oxidize.labels.panelChoices';
+        const PANEL_SELECTS = {
+            unlabeledBudget: 'unlabeled-budget',
+            unlabeledPeriod: 'unlabeled-period',
+            compBudget: 'comp-budget',
+            compPeriod: 'comp-period',
+            trendPeriod: 'trend-period',
+            trendBudget: 'trend-budget',
+            txLabel: 'tx-label',
+            txPeriod: 'tx-period',
+            txBudget: 'tx-budget'
+        };
+        const PANEL_CHECKS = {
+            trendIncludeUnlabeled: 'trend-include-unlabeled',
+            txUnbudgeted: 'tx-unbudgeted'
+        };
+
+        function savePanelChoices() {
+            const choices = {};
+            Object.keys(PANEL_SELECTS).forEach((key) => { choices[key] = $(PANEL_SELECTS[key]).value; });
+            Object.keys(PANEL_CHECKS).forEach((key) => { choices[key] = $(PANEL_CHECKS[key]).checked; });
+            try {
+                localStorage.setItem(PANEL_CHOICES_KEY, JSON.stringify(choices));
+            } catch (e) { /* storage unavailable: skip */ }
+        }
+
+        function restorePanelChoices() {
+            let saved = null;
+            try {
+                const raw = localStorage.getItem(PANEL_CHOICES_KEY);
+                saved = raw ? JSON.parse(raw) : null;
+            } catch (e) {
+                saved = null;
+            }
+            if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+            Object.keys(PANEL_SELECTS).forEach((key) => {
+                const value = saved[key];
+                if (typeof value !== 'string') return;
+                const sel = $(PANEL_SELECTS[key]);
+                if (Array.from(sel.options).some((o) => o.value === value)) sel.value = value;
+            });
+            Object.keys(PANEL_CHECKS).forEach((key) => {
+                if (typeof saved[key] === 'boolean') $(PANEL_CHECKS[key]).checked = saved[key];
+            });
+        }
+
+        Object.keys(PANEL_SELECTS).forEach((key) => $(PANEL_SELECTS[key]).addEventListener('change', savePanelChoices));
+        Object.keys(PANEL_CHECKS).forEach((key) => $(PANEL_CHECKS[key]).addEventListener('change', savePanelChoices));
+
         function escapeHtml(s) {
             return String(s).replace(/[&<>"']/g, (c) => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -1373,6 +1424,7 @@
         (async function init() {
             try {
                 await loadReferenceData();
+                restorePanelChoices();
                 renderLabels();
                 refreshReports();
             } catch (e) {
