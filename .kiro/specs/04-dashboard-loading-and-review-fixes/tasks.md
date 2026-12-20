@@ -105,7 +105,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Test: with saved choices, loading the page selects them and loads the Budget composition and Transactions panels without a click; a saved label id or budget that no longer exists is ignored.
   - _Requirements: R9.2_
 
-- [ ] 11. Show a page when a feature is switched off
+- [x] 11. Show a page when a feature is switched off
   - Agent: `backend-dev` · Depends on: none
   - Scope: `src/handlers/mod.rs`, `src/handlers/budget_comparison.rs`, `src/handlers/avg_cost.rs`, `src/handlers/summary.rs`, `src/handlers/reimbursement.rs`, `src/handlers/label.rs`, one new test file under `tests/`
   - Acceptance:
