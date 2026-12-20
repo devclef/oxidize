@@ -4018,6 +4018,18 @@ async function renderDashboard() {
                         widgetCharts[widget.id].resize();
                     }
 
+                    if (widget.widget_type === 'sankey'
+                        && typeof OxiSankey !== 'undefined'
+                        && widgetSankeyData[widget.id]) {
+                        const sankeyContainer = chartContainer.querySelector('.sankey-widget-container');
+                        if (sankeyContainer) {
+                            OxiSankey.render(sankeyContainer, widgetSankeyData[widget.id], {
+                                tooltip: document.getElementById('sankey-tooltip'),
+                                height: clampedHeight
+                            });
+                        }
+                    }
+
                     const w = widgetsCache.find(w => w.id === widget.id);
                     if (w) {
                         w.chart_height = clampedHeight;
