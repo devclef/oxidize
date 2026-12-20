@@ -4975,7 +4975,8 @@ impl FireflyClient {
     }
 
     /// Calculate average cost per budget with configurable mode and account filtering.
-    /// - LastNMonths: average monthly spend over the last N months
+    /// - LastNMonths: average monthly spend over the N complete calendar months
+    ///   before the current month (the current month is not included)
     /// - PreviousYearSameMonth: spend from the same months in the previous year (YTD)
     #[allow(clippy::too_many_arguments)]
     pub async fn get_avg_cost(
@@ -4999,8 +5000,10 @@ impl FireflyClient {
             (_, _, _) => (current_year, current_month),
         };
 
-        // Determine date range based on mode
-        let (start_date, end_date, data_period_months) = match &mode {
+        // Determine date range based on mode. For LastNMonths the window is the
+        // N complete calendar months before the current month (the current
+        // month is excluded).
+        let (start_date, end_date, data_period_months, expected_months) = match &mode {
             AvgCostMode::LastNMonths => {
                 let n = months_count.clamp(1, 24);
                 // Go back N months manually
@@ -5013,12 +5016,40 @@ impl FireflyClient {
                         year -= 1;
                     }
                 }
-                let start = chrono::NaiveDate::from_ymd_opt(year, month as u32, 1)
+                let start_year = year;
+                let start_month = month as u32;
+                let start = chrono::NaiveDate::from_ymd_opt(start_year, start_month, 1)
                     .ok_or_else(|| "Failed to compute start date".to_string())?
                     .format("%Y-%m-%d")
                     .to_string();
-                let end_str = now.format("%Y-%m-%d").to_string();
-                (start, end_str, n)
+                // End: last day of the previous month (current month excluded)
+                let (end_year, end_month) = if current_month == 1 {
+                    (current_year - 1, 12)
+                } else {
+                    (current_year, current_month - 1)
+                };
+                let (next_year, next_month) = if end_month == 12 {
+                    (end_year + 1, 1)
+                } else {
+                    (end_year, end_month + 1)
+                };
+                let end = chrono::NaiveDate::from_ymd_opt(next_year, next_month, 1)
+                    .ok_or_else(|| "Failed to compute end date".to_string())?
+                    - chrono::Duration::days(1);
+                let end_str = end.format("%Y-%m-%d").to_string();
+                // The N complete months from the start month to the previous month
+                let mut expected: Vec<(i32, u32)> = Vec::with_capacity(n as usize);
+                let (mut ey, mut em) = (start_year, start_month);
+                for _ in 0..n {
+                    expected.push((ey, em));
+                    if em == 12 {
+                        ey += 1;
+                        em = 1;
+                    } else {
+                        em += 1;
+                    }
+                }
+                (start, end_str, n, Some(expected))
             }
             AvgCostMode::PreviousYearSameMonth => {
                 // Show only the specified month from the target year
@@ -5037,7 +5068,7 @@ impl FireflyClient {
                     .ok_or_else(|| "Failed to compute end date".to_string())?
                     - chrono::Duration::days(1);
                 let end_str = end.format("%Y-%m-%d").to_string();
-                (start, end_str, 1)
+                (start, end_str, 1, None)
             }
         };
 
@@ -5100,26 +5131,46 @@ impl FireflyClient {
             // Sort by date
             monthly_points.sort_by_key(|(y, m, _, _)| (*y as u64) * 100 + (*m as u64));
 
-            // Build serialized monthly data
-            let monthly_data: Vec<AvgCostMonthlyPoint> = monthly_points
+            // Build labels + amounts. For LastNMonths use the N expected months,
+            // defaulting missing months to 0 so the series always has N points.
+            let (labels, amounts): (Vec<String>, Vec<f64>) = match &expected_months {
+                Some(expected) => {
+                    let mut labels = Vec::with_capacity(expected.len());
+                    let mut amounts = Vec::with_capacity(expected.len());
+                    for (ey, em) in expected {
+                        let amount = monthly_points
+                            .iter()
+                            .find(|(py, pm, _, _)| py == ey && pm == em)
+                            .map(|(_, _, _, a)| *a)
+                            .unwrap_or(0.0);
+                        labels.push(format!("{} {}", month_labels[(*em - 1) as usize], ey));
+                        amounts.push(amount);
+                    }
+                    (labels, amounts)
+                }
+                None => (
+                    monthly_points
+                        .iter()
+                        .map(|(_, _, l, _)| l.clone())
+                        .collect(),
+                    monthly_points.iter().map(|(_, _, _, a)| *a).collect(),
+                ),
+            };
+
+            let monthly_data: Vec<AvgCostMonthlyPoint> = labels
                 .iter()
-                .map(|(_, _, label, amount)| AvgCostMonthlyPoint {
+                .zip(amounts.iter())
+                .map(|(label, amount)| AvgCostMonthlyPoint {
                     label: label.clone(),
                     amount: *amount,
                 })
                 .collect();
 
-            let total: f64 = monthly_points.iter().map(|(_, _, _, a)| a).sum();
-            let count = monthly_points.len() as f64;
+            let total: f64 = amounts.iter().sum();
+            let count = amounts.len() as f64;
             let average = if count > 0.0 { total / count } else { 0.0 };
-            let min_spend = monthly_points
-                .iter()
-                .map(|(_, _, _, a)| *a)
-                .fold(f64::MAX, f64::min);
-            let max_spend = monthly_points
-                .iter()
-                .map(|(_, _, _, a)| *a)
-                .fold(0.0_f64, f64::max);
+            let min_spend = amounts.iter().copied().fold(f64::MAX, f64::min);
+            let max_spend = amounts.iter().copied().fold(0.0_f64, f64::max);
 
             results.push(AvgCostBudget {
                 budget_name: dataset.label.clone(),
@@ -5133,6 +5184,40 @@ impl FireflyClient {
                 currency_symbol: dataset.currency_symbol.clone(),
                 currency_code: dataset.currency_code.clone(),
             });
+        }
+
+        // Add all-zero rows for requested budgets that have no dataset at all,
+        // so every requested (non-excluded) budget appears in the result.
+        if let Some(expected) = &expected_months {
+            let mut produced: std::collections::HashSet<String> =
+                results.iter().map(|r| r.budget_name.clone()).collect();
+            for name in budget_names
+                .iter()
+                .filter(|name| !exclusions.is_budget_excluded(name))
+            {
+                if !produced.insert(name.clone()) {
+                    continue;
+                }
+                let monthly_data: Vec<AvgCostMonthlyPoint> = expected
+                    .iter()
+                    .map(|(ey, em)| AvgCostMonthlyPoint {
+                        label: format!("{} {}", month_labels[(*em - 1) as usize], ey),
+                        amount: 0.0,
+                    })
+                    .collect();
+                results.push(AvgCostBudget {
+                    budget_name: name.clone(),
+                    mode: mode.clone(),
+                    months_count: data_period_months,
+                    monthly_data,
+                    average_cost: 0.0,
+                    total_spend: 0.0,
+                    min_spend: 0.0,
+                    max_spend: 0.0,
+                    currency_symbol: None,
+                    currency_code: None,
+                });
+            }
         }
 
         // Sort by average cost descending
