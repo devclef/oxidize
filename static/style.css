@@ -1219,6 +1219,11 @@ button:hover {
     width: 100%;
 }
 
+.sankey-widget-container {
+    height: 100%;
+    overflow: hidden;
+}
+
 .widget-chart-loading {
     position: absolute;
     inset: 0;

@@ -1754,7 +1754,10 @@ async function renderSankeyWidget(widget, canvasId, allGroups, effectiveStart, e
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const data = await response.json();
         widgetSankeyData[widget.id] = data;
-        OxiSankey.render(sankeyDiv, data, { tooltip: document.getElementById('sankey-tooltip') });
+        OxiSankey.render(sankeyDiv, data, {
+            tooltip: document.getElementById('sankey-tooltip'),
+            height: widget.chart_height || 300
+        });
     } catch (e) {
         if (errorDiv) errorDiv.textContent = 'Failed to load Sankey data: ' + e.message;
     }
@@ -3644,7 +3647,7 @@ function buildWidgetCardHtml(widget, context) {
                     <div id="${widget.id}-error" class="widget-error"></div>
                     <div class="widget-chart" data-grid="${getChartOptions(widget).showGrid ? 'on' : 'off'}" style="height: ${widget.chart_height || 300}px; min-height: ${widget.chart_height || 300}px;">
                         <canvas id="${widget.id}" ${widgetType === 'sankey' ? 'style="display:none"' : ''}></canvas>
-                        <div id="${widget.id}-sankey" ${widgetType === 'sankey' ? '' : 'style="display:none"'}></div>
+                        <div id="${widget.id}-sankey" class="sankey-widget-container" ${widgetType === 'sankey' ? '' : 'style="display:none"'}></div>
                         <div class="widget-chart-loading" id="${widget.id}-loading">${OxiUI.spinnerHtml('Loading...')}</div>
                         <div class="widget-chart-resize-handle"></div>
                     </div>
