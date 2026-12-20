@@ -11,3 +11,7 @@ docs/site/
 /plans
 /target
 /node_modules/
+
+# Python bytecode
+__pycache__/
+*.pyc
