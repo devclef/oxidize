@@ -367,18 +367,11 @@ async function fetchChartData() {
                 url += `?${params.toString()}`;
             }
 
-            console.log('=== FETCHING EARNED/SPENT DATA ===');
-            console.log('URL:', url);
-            console.log('Selected account IDs:', selectedIds);
-
             const response = await fetch(url);
             if (!response.ok) {
                 throw new Error(`Error: ${response.status} ${response.statusText}`);
             }
             const history = await response.json();
-
-            console.log('=== EARNED/SPENT DATA FETCHED ===');
-            console.log('Received history:', history);
 
             if (!history || history.length === 0) {
                 console.warn('No earned/spent data returned from API');
