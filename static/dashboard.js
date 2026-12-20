@@ -3986,6 +3986,9 @@ async function renderDashboard() {
                         const newHeight = Math.round(event.rect.height);
                         const clampedHeight = Math.max(150, Math.min(800, newHeight));
                         event.target.style.height = clampedHeight + 'px';
+                        // Follow min-height down so the widget can shrink below
+                        // its saved chart_height instead of being pinned there
+                        event.target.style.minHeight = clampedHeight + 'px';
                         const canvas = chartContainer.querySelector('canvas');
                         if (canvas) {
                             canvas.style.height = clampedHeight + 'px';
@@ -4003,6 +4006,9 @@ async function renderDashboard() {
                     const newHeight = Math.round(event.target.getBoundingClientRect().height);
                     const clampedHeight = Math.max(150, Math.min(800, newHeight));
                     event.target.style.height = clampedHeight + 'px';
+                    // Keep min-height from exceeding height, so the height read
+                    // back later is the real new height
+                    event.target.style.minHeight = clampedHeight + 'px';
 
                     // Resize the Chart.js instance to match new container height
                     if (widgetCharts[widget.id]) {
