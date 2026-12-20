@@ -4132,3 +4132,24 @@ button:focus-visible,
         align-items: flex-start;
     }
 }
+
+/* ── Phone layout (390px) ────────────────────────────────────────────── */
+@media (max-width: 600px) {
+    .dashboard-header-right {
+        flex-wrap: wrap;
+    }
+
+    .dashboard-date-range {
+        flex-wrap: wrap;
+    }
+
+    .dashboard-date-range label,
+    .dashboard-date-range input[type="date"] {
+        min-width: 0;
+    }
+
+    .setting-checks {
+        display: flex;
+        flex-wrap: wrap;
+    }
+}
