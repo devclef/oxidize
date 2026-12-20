@@ -132,7 +132,7 @@ tasks, so no tickets open.
 This needs the dispatcher from [devclef/oompah](https://github.com/devclef/oompah),
 which also decides which harness writes the spec, which one does each role's
 work, where a ticket goes after repeated failures, and how a PR is approved.
-The `routing.json` in [devclef/devops-agentic](https://github.com/devclef/devops-agentic) holds the defaults; labels on the ticket (`harness:<name>`,
+The `routing.json` in [devclef/agentic-config](https://github.com/devclef/agentic-config) holds the defaults; labels on the ticket (`harness:<name>`,
 `approval:auto|review|human`, `escalate:<name>|none`, `fallback:<name>|none`)
 override them for one ticket.
 
