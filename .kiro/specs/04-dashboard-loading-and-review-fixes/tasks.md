@@ -115,7 +115,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - The feature name is HTML-escaped in the page.
   - _Requirements: R11.1_
 
-- [ ] 12. Format balances and dates in the Widget Builder
+- [x] 12. Format balances and dates in the Widget Builder
   - Agent: `frontend-dev` · Depends on: 5
   - Scope: `static/app.js`, one new test file under `static/`
   - Acceptance:
