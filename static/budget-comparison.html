@@ -83,6 +83,8 @@
 
     <script src="/static/ui.js"></script>
     <script>
+    const STORAGE_KEY = 'oxidize.budget-comparison';
+
     let comparisonData = null;
     let monthlyChart = null;
     let cumulativeChart = null;
@@ -100,6 +102,34 @@
         const palette = OxiUI.getSeriesPalette();
         const main = palette[i % palette.length];
         return { main: main, bg: main + 'cc', fill: main + '33', prevFill: main + '22' };
+    }
+
+    // Persistence (R9.1): one localStorage key holding the selected budget
+    // names, like reimbursements.html. Saved names that no longer exist are
+    // ignored on restore.
+    function loadSavedSelection() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                const saved = JSON.parse(raw);
+                if (Array.isArray(saved.selected)) return saved.selected;
+            }
+        } catch (e) {
+            console.warn('Failed to load budget comparison settings:', e);
+        }
+        return null;
+    }
+
+    function saveSelection() {
+        try {
+            const names = Array.from(
+                document.querySelectorAll('.budget-checkbox:checked'),
+                cb => cb.dataset.name
+            );
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ selected: names }));
+        } catch (e) {
+            console.warn('Failed to save budget comparison settings:', e);
+        }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -132,7 +162,9 @@
             container.innerHTML = '<div class="empty-state"><p>No budgets found in Firefly III.</p></div>';
             return;
         }
-        container.innerHTML = budgets.map(b =>
+        // R9.3: list the budgets in name order.
+        const sorted = budgets.slice().sort((a, b) => a.name.localeCompare(b.name));
+        container.innerHTML = sorted.map(b =>
             `<label class="check-item">
                 <input type="checkbox" id="budget-${b.id}" value="${b.id}" data-name="${b.name}" class="budget-checkbox">
                 <span>${b.name}</span>
@@ -140,8 +172,32 @@
         ).join('');
 
         container.querySelectorAll('.budget-checkbox').forEach(cb => {
-            cb.addEventListener('change', fetchComparisonData);
+            cb.addEventListener('change', onBudgetChange);
         });
+
+        restoreSavedSelection();
+    }
+
+    function onBudgetChange() {
+        saveSelection();
+        fetchComparisonData();
+    }
+
+    // Ticks the checkboxes whose budget still exists (R9.1); saved names
+    // with no matching budget are ignored. Loads the report only when at
+    // least one budget ends up ticked, so a fresh visit is unchanged.
+    function restoreSavedSelection() {
+        const saved = loadSavedSelection();
+        if (!saved || saved.length === 0) return;
+        const savedNames = new Set(saved);
+        let anyTicked = false;
+        document.querySelectorAll('.budget-checkbox').forEach(cb => {
+            if (savedNames.has(cb.dataset.name)) {
+                cb.checked = true;
+                anyTicked = true;
+            }
+        });
+        if (anyTicked) fetchComparisonData();
     }
 
     function getSelectedBudgets() {
@@ -504,11 +560,13 @@
 
     document.getElementById('select-all-budgets').addEventListener('click', () => {
         document.querySelectorAll('.budget-checkbox').forEach(cb => cb.checked = true);
+        saveSelection();
         fetchComparisonData();
     });
 
     document.getElementById('deselect-all-budgets').addEventListener('click', () => {
         document.querySelectorAll('.budget-checkbox').forEach(cb => cb.checked = false);
+        saveSelection();
         fetchComparisonData();
     });
     </script>
