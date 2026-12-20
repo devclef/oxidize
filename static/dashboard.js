@@ -118,6 +118,10 @@ async function loadDashboards() {
     } else if (dashboardsCache.length > 0) {
         currentDashboardId = dashboardsCache[0].id;
     }
+    if (currentDashboardId) {
+        // Give the initial history entry an address too, so Back returns here.
+        history.replaceState(null, '', dashboardAddress(currentDashboardId));
+    }
     renderNavDropdown();
 }
 
