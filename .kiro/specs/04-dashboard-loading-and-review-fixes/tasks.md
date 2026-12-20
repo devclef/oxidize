@@ -60,7 +60,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Test: for entries keyed `2026-10-31`, `2026-11-30` and `2026-12-19`, the tick text for index 1 contains `2026` and does not contain `1970`.
   - _Requirements: R5.1_
 
-- [ ] 6. Keep the Sankey widget inside its card
+- [x] 6. Keep the Sankey widget inside its card
   - Agent: `frontend-dev` · Depends on: 5
   - Scope: `static/dashboard.js`, `static/sankey-chart.js`, `static/style.css`, one new test file under `static/`
   - Acceptance:
