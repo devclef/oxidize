@@ -83,11 +83,14 @@
         const c = OxiUI.getChartColors();
         const tooltip = opts.tooltip || null;
         const width = container.clientWidth || 1100;
-        const height = container.clientHeight || Math.max(400, Math.min(600, width * 0.5));
+        const height = typeof opts.height === 'number' && opts.height > 0
+            ? opts.height
+            : container.clientHeight || Math.max(400, Math.min(600, width * 0.5));
 
         const svg = d3.select(container)
             .append('svg')
             .attr('viewBox', [0, 0, width, height])
+            .attr('height', height)
             .attr('preserveAspectRatio', 'xMidYMid meet');
 
         const sourceNames = [...new Set(links.map(l => l.sourceName))];
