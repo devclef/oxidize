@@ -3154,6 +3154,13 @@ impl FireflyClient {
         Ok(items.clone())
     }
 
+    /// Maximum number of monthly chunks downloaded at once (R3.1). Fetching
+    /// every month sequentially makes a full-year view wait on a dozen or
+    /// more slow Firefly III requests in a row; four in flight hides most
+    /// of that wait while keeping the load on a self-hosted Firefly III
+    /// modest.
+    const CHUNK_CONCURRENCY: usize = 4;
+
     async fn fetch_all_transactions(
         &self,
         start: &str,
@@ -3163,12 +3170,55 @@ impl FireflyClient {
         excluded_account_ids: Option<&[String]>,
     ) -> Result<Vec<serde_json::Value>, String> {
         let chunks = Self::chunk_date_range(start, end)?;
-        let mut all_transactions = std::collections::HashMap::new();
+        // Each chunk runs in its own task, so the client it borrows must be
+        // 'static: clone it behind an Arc. reqwest::Client and Arc<DataCache>
+        // share their inner state, so the clone is cheap.
+        let client = Arc::new(Self {
+            client: self.client.clone(),
+            config: self.config.clone(),
+            cache: self.cache.clone(),
+        });
+        // One permit per in-flight chunk: at most CHUNK_CONCURRENCY
+        // downloads run at a time, no matter how many chunks there are.
+        let semaphore = Arc::new(tokio::sync::Semaphore::new(Self::CHUNK_CONCURRENCY));
+        let mut join_set = tokio::task::JoinSet::new();
 
-        for (chunk_start, chunk_end) in &chunks {
-            let items = self
-                .fetch_chunk(chunk_start, chunk_end, type_filter)
-                .await?;
+        for (chunk_start, chunk_end) in chunks {
+            // Acquire before spawning: with more chunks than permits the
+            // driver waits here until a running chunk has finished.
+            // acquire_owned: the permit must outlive this borrow, so it
+            // owns its half of the semaphore instead of borrowing it.
+            let permit = semaphore
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|e| format!("Failed to fetch transactions: {}", e))?;
+            let client = client.clone();
+            let type_filter = type_filter.map(str::to_string);
+            join_set.spawn(async move {
+                let result = client
+                    .fetch_chunk(&chunk_start, &chunk_end, type_filter.as_deref())
+                    .await;
+                // Drop the permit last so the next chunk starts as soon as
+                // this one is done.
+                drop(permit);
+                result
+            });
+        }
+
+        let mut all_transactions = std::collections::HashMap::new();
+        while let Some(joined) = join_set.join_next().await {
+            let items = match joined {
+                Ok(items) => items,
+                // The chunk task panicked instead of returning a result.
+                Err(e) => return Err(format!("Failed to fetch transactions: {}", e)),
+            };
+            let items = match items {
+                Ok(items) => items,
+                // The first failed chunk wins; returning drops the
+                // JoinSet, which aborts the chunks still in flight.
+                Err(e) => return Err(e),
+            };
             for tx in items.iter() {
                 if let Some(id) = tx.get("id").and_then(|i| i.as_str()) {
                     all_transactions.insert(id.to_string(), tx.clone());
