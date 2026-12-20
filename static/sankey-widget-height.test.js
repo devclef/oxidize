@@ -10,6 +10,9 @@
  *  - the Widget Builder preview path (OxiSankey.render with no
  *    opts.height) still returns 'ok' and draws through the fallback
  *    height
+ *  - resizing the widget re-lays out the svg: the resize onend
+ *    re-renders at the new clamped height, leaving exactly one svg
+ *    in the container
  *
  * As in dashboard-widget-resize.test.js, the real shipped scripts are
  * evaluated (classic scripts -> globals). d3 is replaced by a minimal
@@ -104,6 +107,8 @@ function fakeD3() {
 }
 
 let dash;
+let resizeCalls = [];
+let originalInteract;
 let originalFetch;
 
 beforeAll(() => {
@@ -118,14 +123,22 @@ beforeAll(() => {
 ;window.__oxiDash = {
     renderSankeyWidget,
     buildWidgetCardHtml,
-    get widgetSankeyData() { return widgetSankeyData; }
+    renderDashboard,
+    get widgetSankeyData() { return widgetSankeyData; },
+    get widgetCharts() { return widgetCharts; },
+    setDashboardDates(v) { dashboardDates = v; },
+    setCurrentDashboardId(v) { currentDashboardId = v; }
 };`);
     dash = window.__oxiDash;
+    originalInteract = window.interact;
     originalFetch = global.fetch;
 });
 
 afterEach(() => {
     global.fetch = originalFetch;
+    window.interact = originalInteract;
+    resizeCalls.length = 0;
+    for (const id of Object.keys(dash.widgetCharts)) delete dash.widgetCharts[id];
     for (const id of Object.keys(dash.widgetSankeyData)) delete dash.widgetSankeyData[id];
     document.body.innerHTML = '';
 });
@@ -171,6 +184,80 @@ describe('issue #105: the sankey widget stays inside its card', () => {
         expect(viewBox[0]).toBe(0);
         expect(viewBox[1]).toBe(0);
         expect(viewBox[3]).toBe(300);
+    });
+
+    it('re-lays out the svg at the new height when the widget is resized', async () => {
+        const widget = {
+            id: 'w1',
+            name: 'Flows',
+            widget_type: 'sankey',
+            accounts: ['a1'],
+            chart_height: 300,
+            chart_options: {}
+        };
+        dash.setCurrentDashboardId('d1');
+        dash.setDashboardDates({ start: null, end: null });
+        document.body.innerHTML =
+            '<div id="dashboard-container"></div><div id="dashboard-widget-count"></div>';
+
+        global.fetch = vi.fn((url) => {
+            if (typeof url === 'string' && url.startsWith('/api/dashboards/d1/widgets')) {
+                return Promise.resolve({ ok: true, json: async () => [widget] });
+            }
+            if (typeof url === 'string' && url.startsWith('/api/sankey/flows')) {
+                return Promise.resolve({ ok: true, json: async () => FLOWS });
+            }
+            return Promise.resolve({ ok: true, json: async () => [] });
+        });
+
+        // Fake interact.js, as in dashboard-widget-resize.test.js: a
+        // callable returning { resizable(cfg) } that records the wiring so
+        // the test can drive the real resize listeners. Installed here (not
+        // in beforeAll) because afterEach restores the global after each
+        // earlier test.
+        resizeCalls.length = 0;
+        const interact = (el) => ({
+            resizable(cfg) {
+                resizeCalls.push({ el, cfg });
+                return { unset: vi.fn() };
+            }
+        });
+        interact.modifiers = { restrictSize: (m) => m };
+        window.interact = interact;
+
+        await dash.renderDashboard();
+
+        const chartEl = document.querySelector('.widget[data-widget-id="w1"] .widget-chart');
+        expect(chartEl).not.toBeNull();
+        // the widget drew at its saved chart_height first
+        expect(chartEl.querySelectorAll('svg')).toHaveLength(1);
+        expect(chartEl.querySelector('svg').getAttribute('height')).toBe('300');
+
+        // the resize wiring ran for the one widget
+        expect(resizeCalls).toHaveLength(1);
+        const { el, cfg } = resizeCalls[0];
+        expect(el).toBe(chartEl);
+
+        // jsdom performs no layout: emulate the CSS box, where the
+        // rendered height is the larger of height and min-height
+        el.getBoundingClientRect = () => {
+            const height = Math.max(
+                parseFloat(el.style.height) || 0,
+                parseFloat(el.style.minHeight) || 0
+            );
+            return { height, width: 0, top: 0, right: 0, bottom: height, left: 0 };
+        };
+
+        // drive the real listeners: drag the bottom edge to 200px, release
+        cfg.listeners.move({ rect: { height: 200 }, target: el });
+        cfg.onend({ target: el });
+
+        // the container holds exactly one svg, re-laid out at 200
+        const svgs = chartEl.querySelectorAll('svg');
+        expect(svgs).toHaveLength(1);
+        expect(svgs[0].getAttribute('height')).toBe('200');
+        const viewBox = svgs[0].getAttribute('viewBox').split(/\s+/).map(Number);
+        expect(viewBox[3]).toBe(200);
     });
 
     it('clips the sankey container with a class style.css hides overflow on', () => {
