@@ -107,9 +107,13 @@ async function fetchDashboards() {
 
 async function loadDashboards() {
     dashboardsCache = await fetchDashboards();
-    // Restore or pick default
+    // A valid ?d= id wins over the stored dashboard; an unknown or missing
+    // id falls back to the stored dashboard, then the first one.
+    const requested = new URLSearchParams(location.search).get('d');
     const saved = localStorage.getItem('oxidize_current_dashboard');
-    if (saved && dashboardsCache.find(d => d.id === saved)) {
+    if (requested && dashboardsCache.find(d => d.id === requested)) {
+        currentDashboardId = requested;
+    } else if (saved && dashboardsCache.find(d => d.id === saved)) {
         currentDashboardId = saved;
     } else if (dashboardsCache.length > 0) {
         currentDashboardId = dashboardsCache[0].id;
