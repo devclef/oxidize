@@ -31,7 +31,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Test: every `cdn.jsdelivr.net` script URL in every `static/*.html` file names an exact `x.y.z` version, and no file refers to `interactjs@1.19.0`.
   - _Requirements: R2.1, R2.2_
 
-- [ ] 3. Average cost over N complete months
+- [x] 3. Average cost over N complete months
   - Agent: `backend-dev` · Depends on: none
   - Scope: `src/client/mod.rs`, `docs/src/06-avg-cost.md`, one new test file under `tests/`
   - Acceptance:
