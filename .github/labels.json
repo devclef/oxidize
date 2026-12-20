@@ -1,6 +1,7 @@
 [
   {"name": "agent:backend-dev", "color": "5319e7", "description": "Worked by the backend-dev agent"},
   {"name": "agent:frontend-dev", "color": "5319e7", "description": "Worked by the frontend-dev agent"},
+  {"name": "agent:spec-author", "color": "5319e7", "description": "A feature request: the spec-author agent writes its spec"},
   {"name": "status:ready", "color": "0e8a16", "description": "Ready to be claimed once dependencies are closed"},
   {"name": "status:in-progress", "color": "fbca04", "description": "Claimed; a Task Runner run is working on it"},
   {"name": "status:in-review", "color": "1d76db", "description": "PR open, waiting for CI and QA"},

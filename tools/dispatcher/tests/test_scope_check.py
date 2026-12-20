@@ -27,7 +27,7 @@ def f(name, add=1, dele=0):
 class CheckFiles(unittest.TestCase):
     def test_roles_match_agents_json(self):
         self.assertEqual(set(sc.ROLES), set(OWNERSHIP["roles"]))
-        self.assertEqual(sc.ROLES, ("backend-dev", "frontend-dev"))
+        self.assertEqual(sc.ROLES, ("backend-dev", "frontend-dev", "spec-author"))
 
     def test_owned_file_is_clean(self):
         self.assertEqual(pr_policy.check_files("frontend-dev", [f("static/js/app.js")], OWNERSHIP), [])

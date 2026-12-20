@@ -4,7 +4,7 @@ Rules for agent PRs:
   - the body links an issue with "Closes #n"
   - that issue has exactly one agent:* label
   - every changed file is owned by that agent (or shared) per .github/agents.json
-  - no owner-only paths (.kiro/**, .github/**, tools/agents/**, tools/dispatcher/**,
+  - no owner-only paths, unless agents.json gives the path to that role (.kiro/**, .github/**, tools/agents/**, tools/dispatcher/**,
     tools/hooks/**, scripts/check.sh, CLAUDE.md, AGENTS.md)
   - changed lines (excluding generated files) stay under max_changed_lines
 
@@ -75,7 +75,9 @@ def check_files(role: str, files: list[dict], ownership: dict) -> list[str]:
     size = 0
     for f in files:
         path = f["filename"]
-        if matches(path, OWNER_ONLY):
+        if matches(path, OWNER_ONLY) and not matches(path, ownership["roles"][role]):
+            # agents.json is owner-only itself, so only the owner can hand a role
+            # a path under these (spec-author gets .kiro/specs/**).
             errors.append(f"`{path}` is owner-only.")
         elif not matches(path, allowed):
             errors.append(f"`{path}` is outside `{role}`'s owned paths.")
