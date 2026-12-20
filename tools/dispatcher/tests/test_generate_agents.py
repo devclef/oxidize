@@ -68,7 +68,7 @@ class Check(unittest.TestCase):
 
 class Specs(unittest.TestCase):
     def test_every_role_and_qa_has_a_spec(self):
-        self.assertEqual(set(OWNERSHIP["roles"]), {"backend-dev", "frontend-dev"})
+        self.assertEqual(set(OWNERSHIP["roles"]), {"backend-dev", "frontend-dev", "spec-author"})
         for role in ROLES:
             path = ROOT / ".kiro" / "agents" / f"{role}.json"
             self.assertTrue(path.is_file(), role)
@@ -111,12 +111,30 @@ class Specs(unittest.TestCase):
         for role in ROLES:
             deny = rules(ga.build(role, OWNERSHIP), "fs_write", "deny")
             self.assertEqual(len(deny), 1, role)
+            if role == "spec-author":
+                continue
             self.assertEqual(deny[0]["match"], ga.OWNER_ONLY, role)
         for path in (".kiro/**", ".github/**", "tools/**", "scripts/check.sh", "CLAUDE.md", "AGENTS.md"):
             self.assertIn(path, ga.OWNER_ONLY)
 
+    def test_spec_author_may_write_specs_and_nothing_else_under_kiro(self):
+        spec = ga.build("spec-author", OWNERSHIP)
+        self.assertEqual(rules(spec, "fs_write", "allow")[0]["match"],
+                         sorted({".kiro/specs/**", *OWNERSHIP["shared"]}))
+        deny = rules(spec, "fs_write", "deny")[0]["match"]
+        self.assertNotIn(".kiro/**", deny)
+        for path in (".kiro/agents/**", ".github/**", "tools/**", "scripts/check.sh", "CLAUDE.md", "AGENTS.md"):
+            self.assertIn(path, deny)
+        files = lambda *names: [{"filename": n, "additions": 1, "deletions": 0} for n in names]  # noqa: E731
+        self.assertEqual(pr_policy.check_files("spec-author", files(".kiro/specs/05-x/tasks.md"), OWNERSHIP), [])
+        for path in (".kiro/agents/qa.json", ".github/agents.json", "src/main.rs"):
+            self.assertTrue(pr_policy.check_files("spec-author", files(path), OWNERSHIP), path)
+        self.assertIn("owner-only", pr_policy.check_files("backend-dev", files(".kiro/specs/05-x/tasks.md"), OWNERSHIP)[0])
+
     def test_no_owned_path_is_owner_only(self):
         for role, paths in OWNERSHIP["roles"].items():
+            if role == "spec-author":
+                continue  # given .kiro/specs/** by name; see the test above
             for p in paths + OWNERSHIP["shared"]:
                 self.assertNotIn(p, ga.OWNER_ONLY, (role, p))
                 self.assertFalse(pr_policy.matches(p.replace("**", "x").replace("*", "x"), pr_policy.OWNER_ONLY),

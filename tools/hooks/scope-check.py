@@ -31,7 +31,7 @@ sys.dont_write_bytecode = True
 
 HOOK_NAME = "scope-check"
 LOG_FILE = Path.home() / "kiro" / "oxidize-crew" / "hooks.log"
-ROLES = ("backend-dev", "frontend-dev")
+ROLES = ("backend-dev", "frontend-dev", "spec-author")
 MAX_SHOWN = 20
 
 

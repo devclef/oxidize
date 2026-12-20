@@ -30,6 +30,7 @@ PROMPTS = ROOT / ".kiro" / "agents" / "prompts"
 DESCRIPTIONS = {
     "backend-dev": "oxidize backend engineer: Rust (axum handlers, models, storage, Firefly III client) and its tests.",
     "frontend-dev": "oxidize frontend engineer: static/ HTML, CSS and JS (Chart.js dashboards) and their vitest tests.",
+    "spec-author": "oxidize spec writer: turns a feature request into requirements.md, design.md and tasks.md under .kiro/specs/.",
     "qa": "oxidize independent reviewer: checks a PR against its ticket and CLAUDE.md, writes .qa/verdict.json.",
 }
 OWNER_ONLY = [".kiro/**", ".github/**", "tools/**", "scripts/check.sh", "CLAUDE.md", "AGENTS.md"]
@@ -65,6 +66,12 @@ def build(role: str, ownership: dict) -> dict:
         write = sorted(set(ownership["roles"][role] + ownership["shared"]))
         shell = list(COMMON_SHELL)
         hooks = {"stop": [scope_check_stop(role)]}
+    # A deny rule beats an allow rule, so a role that agents.json gives a path
+    # under an owner-only folder (spec-author: .kiro/specs/**) is denied the rest
+    # of that folder by name instead of the whole folder.
+    deny = OWNER_ONLY
+    if role == "spec-author":
+        deny = [p for p in OWNER_ONLY if p != ".kiro/**"] + [".kiro/agents/**"]
     return {
         "name": role,
         "description": DESCRIPTIONS[role],
@@ -75,7 +82,7 @@ def build(role: str, ownership: dict) -> dict:
         "permissions": {"rules": [
             {"capability": "fs_read", "effect": "allow"},
             {"capability": "fs_write", "match": write, "effect": "allow"},
-            {"capability": "fs_write", "match": OWNER_ONLY, "effect": "deny"},
+            {"capability": "fs_write", "match": deny, "effect": "deny"},
             {"capability": "shell", "match": shell, "effect": "allow"},
             {"capability": "shell", "match": DENY_SHELL, "effect": "deny"},
         ]},

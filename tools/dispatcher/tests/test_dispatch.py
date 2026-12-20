@@ -682,7 +682,7 @@ class Constants(unittest.TestCase):
         self.assertEqual(d.CI_CHECK, "CI OK")
         self.assertEqual(d.CI_WORKFLOW, "CI")
         self.assertEqual(d.MARKER, "oxidize-dispatch")
-        self.assertEqual(set(d.ROLES), set(OWNERSHIP["roles"]))
+        self.assertLessEqual(set(d.ROLES), set(OWNERSHIP["roles"]))
         self.assertIn("<!-- oxidize-dispatch {", d.make_marker({"kind": "x"}))
 
     def test_policy_owner_only_and_no_shared_tests(self):
