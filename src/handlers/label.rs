@@ -27,9 +27,7 @@ pub async fn labels_page(config: web::Data<Config>) -> HttpResponse {
     // /settings page (Firefly connection, account types, cache TTL, time ranges).
     let config = crate::config::Config::effective(&config);
     if !labels_enabled() {
-        return HttpResponse::NotFound().json(serde_json::json!({
-            "message": "Spending Labels is disabled. Enable it under Settings."
-        }));
+        return crate::handlers::feature_disabled_page("Spending Labels");
     }
 
     // Read HTML from filesystem at runtime, fall back to the compiled copy.

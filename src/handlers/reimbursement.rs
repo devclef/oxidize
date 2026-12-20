@@ -16,9 +16,7 @@ fn reimbursements_enabled() -> bool {
 #[get("/reimbursements")]
 pub async fn reimbursements_page() -> HttpResponse {
     if !reimbursements_enabled() {
-        return HttpResponse::NotFound().json(serde_json::json!({
-            "message": "Reimbursements is disabled. Enable it under Settings."
-        }));
+        return crate::handlers::feature_disabled_page("Reimbursements");
     }
 
     // Read HTML from filesystem at runtime, fall back to the compiled copy.

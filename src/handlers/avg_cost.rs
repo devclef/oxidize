@@ -20,9 +20,7 @@ pub async fn avg_cost_page(config: web::Data<Config>) -> HttpResponse {
     // /settings page (Firefly connection, account types, cache TTL, time ranges).
     let config = crate::config::Config::effective(&config);
     if !avg_cost_enabled() {
-        return HttpResponse::NotFound().json(serde_json::json!({
-            "message": "Avg Cost is disabled. Enable it under Settings."
-        }));
+        return crate::handlers::feature_disabled_page("Avg Cost");
     }
 
     let html = std::fs::read_to_string("static/avg-cost.html")
