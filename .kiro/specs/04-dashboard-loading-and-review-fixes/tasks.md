@@ -97,7 +97,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Budget checkboxes on both pages are listed in name order.
   - _Requirements: R9.1, R9.3_
 
-- [ ] 10. Remember panel choices on the Labels page
+- [x] 10. Remember panel choices on the Labels page
   - Agent: `frontend-dev` · Depends on: none
   - Scope: `static/labels.html`, one new test file under `static/`
   - Acceptance:
