@@ -2324,7 +2324,7 @@ function renderNetWorthChart(ctx, history) {
                         maxRotation: 45,
                         minRotation: 45,
                         callback: function(value) {
-                            const date = parseChartLabel(value);
+                            const date = parseChartLabel(this.getLabelForValue(value));
                             return date.toLocaleDateString();
                         }
                     }
