@@ -22,7 +22,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Each `.widget-chart` shows `OxiUI.spinnerHtml` until its render ends (success or error) and has a `min-height` equal to the widget's `chart_height` from the start.
   - _Requirements: R1.1, R1.2, R1.3, R1.4_
 
-- [ ] 2. Load CDN scripts by an exact version that exists
+- [x] 2. Load CDN scripts by an exact version that exists
   - Agent: `frontend-dev` · Depends on: none
   - Scope: `static/dashboard.html`, `static/index.html`, one new test file under `static/`
   - Acceptance:
