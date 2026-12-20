@@ -99,7 +99,7 @@
     function budgetColor(i) {
         const palette = OxiUI.getSeriesPalette();
         const main = palette[i % palette.length];
-        return { main: main, bg: main + 'cc', fill: main + '33' };
+        return { main: main, bg: main + 'cc', fill: main + '33', prevFill: main + '22' };
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -261,11 +261,17 @@
             </div>
         `;
 
-        renderMonthlyChart(data);
-        renderCumulativeChart(data);
+        // Colour each budget by its alphabetical position in the selected
+        // budget list, so one budget keeps the same base colour in both charts.
+        const colorIndex = {};
+        [...new Set(data.map(b => b.budget_name))].sort().forEach((name, i) => {
+            colorIndex[name] = i;
+        });
+        renderMonthlyChart(data, colorIndex);
+        renderCumulativeChart(data, colorIndex);
     }
 
-    function renderMonthlyChart(data) {
+    function renderMonthlyChart(data, colorIndex) {
         const container = document.querySelector('#monthlyChart').parentElement;
         try {
             if (typeof Chart === 'undefined') {
@@ -291,9 +297,9 @@
             })).sort((a, b) => b.total - a.total);
 
             const datasets = [];
-            budgetTotals.forEach((item, i) => {
+            budgetTotals.forEach((item) => {
                 const b = item.budget;
-                const c = budgetColor(i);
+                const c = budgetColor(colorIndex[b.budget_name]);
                 datasets.push({
                     label: b.budget_name + ' (' + b.current_year + ')',
                     data: b.current_year_spent.map(v => v || 0),
@@ -391,7 +397,7 @@
         }
     }
 
-    function renderCumulativeChart(data) {
+    function renderCumulativeChart(data, colorIndex) {
         const container = document.querySelector('#cumulativeChart').parentElement;
         try {
             if (typeof Chart === 'undefined') {
@@ -413,8 +419,8 @@
                 plugins: [OxiUI.hoverValueGuidePlugin],
                 data: {
                     labels: data[0].months,
-                    datasets: data.flatMap((b, i) => {
-                        const c = budgetColor(i);
+                    datasets: data.flatMap((b) => {
+                        const c = budgetColor(colorIndex[b.budget_name]);
                         return [
                             {
                                 label: b.budget_name + ' ' + b.current_year,
@@ -431,7 +437,7 @@
                                 label: b.budget_name + ' ' + b.previous_year,
                                 data: b.previous_year_running.map(v => v || null),
                                 borderColor: c.main + '99',
-                                backgroundColor: c.fill + '22',
+                                backgroundColor: c.prevFill,
                                 fill: true,
                                 tension: 0.3,
                                 pointRadius: 3,
