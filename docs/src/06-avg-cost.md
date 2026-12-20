@@ -6,7 +6,7 @@ The average cost page (`/avg-cost`) calculates the average monthly cost of each 
 
 1. Select one or more **budgets** (and optionally restrict to certain **accounts**).
 2. Pick a mode:
-   - **Last N months** - the average over the last N months (default 6).
+   - **Last N months** - the average over the last N months (default 6). The window covers the N complete calendar months before the current month; the current month is not included in the range or in the average.
    - **Same month last year** - compare a month with the same month a year earlier; step months with the ◀ / ▶ buttons.
 3. Click **Compute**.
 
