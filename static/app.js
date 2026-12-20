@@ -367,18 +367,11 @@ async function fetchChartData() {
                 url += `?${params.toString()}`;
             }
 
-            console.log('=== FETCHING EARNED/SPENT DATA ===');
-            console.log('URL:', url);
-            console.log('Selected account IDs:', selectedIds);
-
             const response = await fetch(url);
             if (!response.ok) {
                 throw new Error(`Error: ${response.status} ${response.statusText}`);
             }
             const history = await response.json();
-
-            console.log('=== EARNED/SPENT DATA FETCHED ===');
-            console.log('Received history:', history);
 
             if (!history || history.length === 0) {
                 console.warn('No earned/spent data returned from API');
@@ -443,17 +436,11 @@ async function fetchChartData() {
                 url += `?${params.toString()}`;
             }
 
-            console.log('=== FETCHING NET WORTH DATA ===');
-            console.log('URL:', url);
-
             const response = await fetch(url);
             if (!response.ok) {
                 throw new Error(`Error: ${response.status} ${response.statusText}`);
             }
             const netWorth = await response.json();
-
-            console.log('=== NET WORTH DATA FETCHED ===');
-            console.log('Received net worth:', netWorth);
 
             if (!netWorth || netWorth.length === 0) {
                 console.warn('No net worth data returned from API');
@@ -1022,7 +1009,6 @@ async function fetchChartData() {
                     addedCount++;
                 }
             });
-            console.log(`Added ${addedCount} accounts to split mode request automatically`);
 
             // If still nothing added, just add all of them if there aren't too many
             if (addedCount === 0 && allAccounts.length > 0) {
@@ -1040,10 +1026,6 @@ async function fetchChartData() {
             url += `?${params.toString()}`;
         }
 
-        console.log('=== FETCHING CHART DATA ===');
-        console.log('URL:', url);
-        console.log('Selected account IDs:', selectedIds);
-
         
         // If comparison mode is enabled, fetch comparison data
         let comparisonHistory = null;
@@ -1055,14 +1037,11 @@ async function fetchChartData() {
             if (interval && interval !== 'auto') compParams.append('period', interval);
             
             const compUrl = '/api/accounts/balance-history?' + compParams.toString();
-            console.log('=== FETCHING COMPARISON DATA ===');
-            console.log('URL:', compUrl);
             
             try {
                 const compResponse = await fetch(compUrl);
                 if (compResponse.ok) {
                     comparisonHistory = await compResponse.json();
-                    console.log('Comparison data fetched:', comparisonHistory);
                 }
             } catch (compErr) {
                 console.warn('Failed to fetch comparison data:', compErr);
@@ -1074,10 +1053,6 @@ async function fetchChartData() {
             throw new Error(`Error: ${response.status} ${response.statusText}`);
         }
         const history = await response.json();
-
-        console.log('=== CHART DATA FETCHED ===');
-        console.log('Selected account IDs:', selectedIds);
-        console.log('Received history:', history);
 
         if (!history || history.length === 0) {
             console.warn('No history data returned from API');
@@ -2795,15 +2770,12 @@ function renderChart(history, widgetType = 'balance', cardPaydownData = null, la
     let labels = [];
     const firstDataset = history.find(ds => ds.entries && (Array.isArray(ds.entries) ? ds.entries.length > 0 : Object.keys(ds.entries || {}).length > 0));
     if (firstDataset) {
-        console.log('First dataset entries type:', Array.isArray(firstDataset.entries) ? 'array' : 'object');
-        console.log('First dataset entries:', JSON.stringify(firstDataset.entries));
         if (Array.isArray(firstDataset.entries)) {
             labels = firstDataset.entries.map(e => e.key || e.date || e.timestamp);
         } else {
             labels = Object.keys(firstDataset.entries);
         }
     }
-    console.log('Extracted labels:', labels);
 
     if (labels.length === 0) {
         console.warn('No labels found in chart data');
@@ -2820,13 +2792,6 @@ function renderChart(history, widgetType = 'balance', cardPaydownData = null, la
     // For combined mode, build accountInfo from history data
     let accountInfo = [];
     const selectedCheckboxes = document.querySelectorAll('.account-select:checked');
-
-    console.log('=== RENDERING CHART ===');
-    console.log('Mode:', chartMode);
-    console.log('All accounts available:', allAccounts.length);
-    if (allAccounts.length > 0) {
-        console.log('Sample account structure:', allAccounts[0]);
-    }
 
     if (chartMode === 'split' && selectedCheckboxes.length > 0) {
         // In split mode, use selected accounts directly
@@ -2976,13 +2941,7 @@ function renderChart(history, widgetType = 'balance', cardPaydownData = null, la
     }
 
     if (chartMode === 'split') {
-        console.log('=== SPLIT MODE DEBUG ===');
-        console.log('Selected accounts:', uniqueAccountInfo.map(a => a.name));
-        console.log('All datasets labels:', history.map(ds => ds.label));
-        console.log('All accounts:', allAccounts.map(a => a.name));
-
         const filteredHistory = history.filter(ds => ds.label !== 'earned' && ds.label !== 'spent');
-        console.log('Filtered datasets:', filteredHistory.map(ds => ds.label));
 
         if (filteredHistory.length === 0 && history.length > 0) {
             console.warn('Split mode: No per-account data in history, showing aggregate instead');
@@ -3372,8 +3331,6 @@ function renderChart(history, widgetType = 'balance', cardPaydownData = null, la
             const looksLikeFlow = (allPositive || allNegative) && maxAbsValue < Math.abs(totalAnchorBalance) * 0.1 && relativeDiff > 0.5;
             isAbsolute = !looksLikeFlow;
         }
-
-        console.log(`Combined Mode: lastTotalValue=${lastTotalValue}, totalAnchorBalance=${totalAnchorBalance}, isAbsolute=${isAbsolute}`);
 
         let absoluteData;
         if (isAbsolute) {
@@ -4110,8 +4067,7 @@ async function refreshData() {
             throw new Error(`Error: ${response.status} ${response.statusText}`);
         }
 
-        const result = await response.json();
-        console.log('Cache refresh result:', result);
+        await response.json();
 
         OxiUI.toast('Cache cleared — fetching fresh data.', 'success');
         btn.textContent = 'Refreshed!';
@@ -5114,7 +5070,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Auto-fetch accounts if configured
     if (CONFIG.autoFetchAccounts) {
-        console.log('Auto-fetch enabled, fetching accounts...');
         fetchAccounts().then(() => {
             fetchChartData();
         });

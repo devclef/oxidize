@@ -2779,9 +2779,6 @@ async function renderWidgetChart(widget, canvasId, allAccounts, allGroups = []) 
             // The Firefly III chart API returns absolute balance data, not flow data
             // So we can use the totalFlowData directly without any conversion
             const absoluteData = totalFlowData;
-            const lastTotalValue = absoluteData[absoluteData.length - 1];
-
-            console.log(`[Combined mode] Using totalFlowData directly as absolute. lastTotalValue=${lastTotalValue}`);
 
             const opts = getChartOptions(widget);
             const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
@@ -2967,12 +2964,8 @@ async function renderWidgetChart(widget, canvasId, allAccounts, allGroups = []) 
 
                 if (!summedData) return;
 
-                const lastValue = summedData[summedData.length - 1];
-
                 // The Firefly III chart API returns absolute balance data, not flow data
                 const absoluteData = summedData;
-
-                console.log(`[Split mode] Group "${group.name}": Using aggregated data. lastValue=${lastValue}, totalBalance=${totalBalance}`);
 
                 datasets.push({
                     label: group.name,
@@ -3017,10 +3010,7 @@ async function renderWidgetChart(widget, canvasId, allAccounts, allGroups = []) 
                     });
                 }
 
-                const anchorBalance = parseFloat(info.balance);
                 const absoluteData = flowData;
-
-                console.log(`[Split mode] Account "${info.name}": Using flowData directly as absolute. lastValue=${flowData[flowData.length - 1]}, anchorBalance=${anchorBalance}`);
 
                 datasets.push({
                     label: info.name,
