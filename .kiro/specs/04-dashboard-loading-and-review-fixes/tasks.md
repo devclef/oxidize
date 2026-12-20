@@ -43,7 +43,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - `docs/src/06-avg-cost.md` says that the current month is not included.
   - _Requirements: R3.1, R3.2, R3.3_
 
-- [ ] 4. Valid, consistent colours on Budget Comparison
+- [x] 4. Valid, consistent colours on Budget Comparison
   - Agent: `frontend-dev` · Depends on: none
   - Scope: `static/budget-comparison.html`, one new test file under `static/`
   - Acceptance:
