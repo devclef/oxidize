@@ -18,9 +18,7 @@ pub async fn budget_comparison(config: web::Data<Config>) -> HttpResponse {
     // /settings page (Firefly connection, account types, cache TTL, time ranges).
     let config = crate::config::Config::effective(&config);
     if !budget_comparison_enabled() {
-        return HttpResponse::NotFound().json(serde_json::json!({
-            "message": "Budget Comparison is disabled. Enable it under Settings."
-        }));
+        return crate::handlers::feature_disabled_page("Budget Comparison");
     }
 
     // Read HTML from filesystem at runtime
