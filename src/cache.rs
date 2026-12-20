@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use log::debug;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::models::Exclusions;
@@ -59,6 +60,10 @@ pub struct DataCache {
     /// Memory-only map of chunk downloads in flight (R2.1): concurrent
     /// callers share one `OnceCell` per key, so only one downloads.
     in_flight_transaction_chunks: Mutex<HashMap<String, InFlightTransactionChunk>>,
+    /// Generation of the chunk cache and in-flight state (issue #123).
+    /// `clear_all` bumps it, so a download that started before the clear
+    /// cannot write its result back into the cache after the clear.
+    chunk_generation: AtomicU64,
     ttl_seconds: u64,
 }
 
@@ -99,6 +104,7 @@ impl DataCache {
             month_summary: RwLock::new(HashMap::new()),
             transaction_chunks: RwLock::new(HashMap::new()),
             in_flight_transaction_chunks: Mutex::new(HashMap::new()),
+            chunk_generation: AtomicU64::new(0),
             ttl_seconds,
         }
     }
@@ -1398,6 +1404,17 @@ impl DataCache {
         self.clear_budget_breakdown();
         self.clear_month_summary();
         self.clear_transaction_chunks();
+
+        // Issue #123: a cache clear also drops chunk downloads in flight.
+        // Bump the generation and clear the in-flight map under the same
+        // lock, then clear the chunk cache again: a download that passed
+        // its generation check just before the bump cannot write a stale
+        // entry back after the clear.
+        if let Ok(mut map) = self.in_flight_transaction_chunks.lock() {
+            self.chunk_generation.fetch_add(1, Ordering::SeqCst);
+            map.clear();
+        }
+        self.clear_transaction_chunks();
     }
 
     pub fn clear_budget_breakdown(&self) {
@@ -1743,38 +1760,79 @@ impl DataCache {
         }
     }
 
+    /// Store a downloaded chunk only while the cache is still on the
+    /// generation the download started on (issue #123): a `clear_all`
+    /// bumps the generation, so a download spanning the clear drops its
+    /// result instead of writing stale data back. `expires_at` is
+    /// computed before locking, as in `set_transaction_chunk`.
+    pub(crate) fn set_transaction_chunk_if_generation(
+        &self,
+        generation: u64,
+        start: &str,
+        end: &str,
+        type_filter: Option<&str>,
+        data: Arc<Vec<serde_json::Value>>,
+    ) {
+        let key = Self::transaction_chunk_key(start, end, type_filter);
+        let expires_at = Utc::now() + chrono::Duration::seconds(self.current_ttl() as i64);
+        if let Ok(mut cache) = self.transaction_chunks.write() {
+            if self.chunk_generation.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            // R1.5: drop expired entries so the cache does not grow without limit.
+            cache.retain(|_, entry| !Self::is_expired(entry));
+            cache.insert(key, CacheEntry { data, expires_at });
+        }
+    }
+
     // ── In-flight transaction chunk downloads (R2) ──────────────────
 
     /// Get-or-insert the marker for a chunk download that is in flight.
     /// Every caller with the same (start, end, type filter) gets the same
     /// `Arc`, so one of them downloads and the rest wait on the shared
-    /// `OnceCell`. Memory only: nothing here touches the SQLite
-    /// `chart_cache` table.
+    /// `OnceCell`. The current chunk-cache generation is returned with the
+    /// cell: both are read under the same lock, so a caller never pairs a
+    /// pre-clear cell with a post-clear generation (issue #123). Memory
+    /// only: nothing here touches the SQLite `chart_cache` table.
     pub fn in_flight_transaction_chunk(
         &self,
         start: &str,
         end: &str,
         type_filter: Option<&str>,
-    ) -> InFlightTransactionChunk {
+    ) -> (InFlightTransactionChunk, u64) {
         let key = Self::transaction_chunk_key(start, end, type_filter);
         let mut map = self.in_flight_transaction_chunks.lock().unwrap();
-        map.entry(key)
+        let generation = self.chunk_generation.load(Ordering::SeqCst);
+        let cell = map
+            .entry(key)
             .or_insert_with(|| Arc::new(tokio::sync::OnceCell::new()))
-            .clone()
+            .clone();
+        (cell, generation)
     }
 
     /// Drop a chunk's in-flight marker once its download has ended,
-    /// whether it worked or not. Idempotent: removing a missing key is a
-    /// no-op, and a later download starts from a fresh `OnceCell`.
+    /// whether it worked or not. The entry is removed only while the map
+    /// still holds the caller's own cell (`Arc::ptr_eq`): a marker
+    /// replaced by a newer download for the same key is left alone
+    /// (issue #123). Idempotent: removing with a stale cell, or for a key
+    /// that is not in the map, is a no-op, and a later download starts
+    /// from a fresh `OnceCell`.
     pub fn remove_in_flight_transaction_chunk(
         &self,
         start: &str,
         end: &str,
         type_filter: Option<&str>,
+        in_flight: &InFlightTransactionChunk,
     ) {
         let key = Self::transaction_chunk_key(start, end, type_filter);
         if let Ok(mut map) = self.in_flight_transaction_chunks.lock() {
-            map.remove(&key);
+            let stored_is_callers = match map.get(&key) {
+                Some(stored) => Arc::ptr_eq(stored, in_flight),
+                None => false,
+            };
+            if stored_is_callers {
+                map.remove(&key);
+            }
         }
     }
 
@@ -1988,17 +2046,20 @@ mod tests {
         init_test_data_dir();
         let cache = DataCache::new(300);
 
-        let first = cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
-        let second = cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        let (first, _generation) =
+            cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        let (second, _generation) =
+            cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
         // Same key -> the same Arc, so one download serves every caller.
         assert!(Arc::ptr_eq(&first, &second));
 
         // The key is (start, end, type filter): each variation gets its
         // own entry, like the chunk cache key.
-        let filtered =
+        let (filtered, _generation) =
             cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", Some("withdrawals"));
         assert!(!Arc::ptr_eq(&first, &filtered));
-        let other_month = cache.in_flight_transaction_chunk("2024-02-01", "2024-02-29", None);
+        let (other_month, _generation) =
+            cache.in_flight_transaction_chunk("2024-02-01", "2024-02-29", None);
         assert!(!Arc::ptr_eq(&first, &other_month));
         assert_eq!(cache.transaction_in_flight_count_for_test(), 3);
     }
@@ -2009,24 +2070,34 @@ mod tests {
         init_test_data_dir();
         let cache = DataCache::new(300);
 
-        let first = cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        let (first, _generation) =
+            cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
         cache.in_flight_transaction_chunk("2024-02-01", "2024-02-29", None);
         assert_eq!(cache.transaction_in_flight_count_for_test(), 2);
 
-        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None, &first);
         assert_eq!(cache.transaction_in_flight_count_for_test(), 1);
 
         // Idempotent: removing the same key again, and removing a key that
         // was never inserted, are no-ops.
-        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
-        cache.remove_in_flight_transaction_chunk("2099-01-01", "2099-01-31", None);
+        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None, &first);
+        cache.remove_in_flight_transaction_chunk("2099-01-01", "2099-01-31", None, &first);
         assert_eq!(cache.transaction_in_flight_count_for_test(), 1);
 
         // After removal a new download starts from a fresh cell, not the
         // dropped one.
-        let fresh = cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        let (fresh, _generation) =
+            cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
         assert!(!Arc::ptr_eq(&first, &fresh));
         assert_eq!(cache.transaction_in_flight_count_for_test(), 2);
+
+        // Cell identity: the first caller's stale removal leaves the newer
+        // cell for the same key alone (issue #123); only the caller whose
+        // cell is stored may drop the entry.
+        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None, &first);
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 2);
+        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None, &fresh);
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 1);
     }
 
     #[test]
@@ -2036,14 +2107,85 @@ mod tests {
         let cache = DataCache::new(300);
         assert_eq!(cache.transaction_in_flight_count_for_test(), 0);
 
-        cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
-        cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", Some("withdrawals"));
+        let (unfiltered, _generation) =
+            cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        let (filtered, _generation) =
+            cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", Some("withdrawals"));
         assert_eq!(cache.transaction_in_flight_count_for_test(), 2);
 
-        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", None, &unfiltered);
         assert_eq!(cache.transaction_in_flight_count_for_test(), 1);
 
-        cache.remove_in_flight_transaction_chunk("2024-01-01", "2024-01-31", Some("withdrawals"));
+        cache.remove_in_flight_transaction_chunk(
+            "2024-01-01",
+            "2024-01-31",
+            Some("withdrawals"),
+            &filtered,
+        );
         assert_eq!(cache.transaction_in_flight_count_for_test(), 0);
+    }
+
+    #[test]
+    fn test_clear_all_empties_in_flight_map() {
+        let _guard = TEST_MUTEX.lock().unwrap();
+        init_test_data_dir();
+        let cache = DataCache::new(300);
+
+        cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", Some("withdrawals"));
+        cache.in_flight_transaction_chunk("2024-02-01", "2024-02-29", None);
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 3);
+
+        cache.clear_all();
+
+        // Issue #123: clearing the cache also drops the in-flight markers,
+        // so no download is awaited across a clear.
+        assert_eq!(cache.transaction_in_flight_count_for_test(), 0);
+    }
+
+    #[test]
+    fn test_clear_all_drops_store_from_pre_clear_generation() {
+        let _guard = TEST_MUTEX.lock().unwrap();
+        init_test_data_dir();
+        let cache = DataCache::new(300);
+        let data: Arc<Vec<serde_json::Value>> = Arc::new(vec![serde_json::json!({"id": "1"})]);
+
+        // A download starts on the current generation ...
+        let (_in_flight, generation) =
+            cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+
+        // ... and the cache is cleared while it runs.
+        cache.clear_all();
+
+        // The download's result is stale: storing on the pre-clear
+        // generation is dropped (issue #123).
+        cache.set_transaction_chunk_if_generation(
+            generation,
+            "2024-01-01",
+            "2024-01-31",
+            None,
+            data.clone(),
+        );
+        assert_eq!(cache.transaction_chunk_count_for_test(), 0);
+        assert!(cache
+            .get_transaction_chunk("2024-01-01", "2024-01-31", None)
+            .is_none());
+
+        // A download that starts after the clear stores on the new
+        // generation.
+        let (_in_flight, new_generation) =
+            cache.in_flight_transaction_chunk("2024-01-01", "2024-01-31", None);
+        assert_ne!(generation, new_generation);
+        cache.set_transaction_chunk_if_generation(
+            new_generation,
+            "2024-01-01",
+            "2024-01-31",
+            None,
+            data,
+        );
+        assert_eq!(cache.transaction_chunk_count_for_test(), 1);
+        assert!(cache
+            .get_transaction_chunk("2024-01-01", "2024-01-31", None)
+            .is_some());
     }
 }

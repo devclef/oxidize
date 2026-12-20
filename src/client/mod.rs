@@ -3036,7 +3036,12 @@ impl FireflyClient {
     /// inside the chunk's `OnceCell`; every other caller awaits that same
     /// cell and receives its result. When the download ends, whether it
     /// worked or not, the chunk's in-flight marker is removed, so a later
-    /// request starts fresh (a failed download is never cached).
+    /// request starts fresh (a failed download is never cached). The
+    /// marker is removed only while the map still holds this caller's own
+    /// cell, and the result is stored only on the cache generation the
+    /// download started on: a cache clear mid-download bumps the
+    /// generation and drops the in-flight state, so the download cannot
+    /// write stale data back into the cleared cache (issue #123).
     async fn fetch_chunk(
         &self,
         chunk_start: &str,
@@ -3058,10 +3063,11 @@ impl FireflyClient {
         // the cell while or after a failed download still gets that
         // failure instead of running the paging loop a second time. A
         // fresh download starts only from a fresh cell, and the entry is
-        // removed as soon as the download ends.
-        let in_flight = self
-            .cache
-            .in_flight_transaction_chunk(chunk_start, chunk_end, type_filter);
+        // removed as soon as the download ends. The generation returned
+        // with the cell guards the cache write below (issue #123).
+        let (in_flight, generation) =
+            self.cache
+                .in_flight_transaction_chunk(chunk_start, chunk_end, type_filter);
 
         let downloaded = in_flight
             .get_or_init(|| async {
@@ -3137,20 +3143,38 @@ impl FireflyClient {
         let items = match downloaded {
             Ok(items) => items,
             // Never cache a failure: drop the in-flight marker so the
-            // next request downloads the chunk again.
+            // next request downloads the chunk again. Only this caller's
+            // own cell is removed, never a newer one (issue #123).
             Err(e) => {
-                self.cache
-                    .remove_in_flight_transaction_chunk(chunk_start, chunk_end, type_filter);
+                self.cache.remove_in_flight_transaction_chunk(
+                    chunk_start,
+                    chunk_end,
+                    type_filter,
+                    &in_flight,
+                );
                 return Err(e);
             }
         };
 
-        self.cache
-            .set_transaction_chunk(chunk_start, chunk_end, type_filter, items.clone());
+        // Store only while the cache is still on the generation this
+        // download started on: a clear that landed mid-download bumps the
+        // generation, and the stale result is dropped (issue #123). The
+        // caller still receives the downloaded items either way.
+        self.cache.set_transaction_chunk_if_generation(
+            generation,
+            chunk_start,
+            chunk_end,
+            type_filter,
+            items.clone(),
+        );
         // The download has ended; removing the in-flight marker is
         // idempotent, so every caller that observed the result may do it.
-        self.cache
-            .remove_in_flight_transaction_chunk(chunk_start, chunk_end, type_filter);
+        self.cache.remove_in_flight_transaction_chunk(
+            chunk_start,
+            chunk_end,
+            type_filter,
+            &in_flight,
+        );
         Ok(items.clone())
     }
 
