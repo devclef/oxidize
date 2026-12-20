@@ -3321,7 +3321,11 @@ function renderChart(history, widgetType = 'balance', cardPaydownData = null, la
                             color: chartTextColor,
                             maxTicksLimit: displayOpts.xAxisLimit,
                             maxRotation: 45,
-                            minRotation: 45
+                            minRotation: 45,
+                            callback: function(value) {
+                                const date = parseChartLabel(this.getLabelForValue(value));
+                                return date.toLocaleDateString();
+                            }
                         }
                     }
                 }, stackingEnabled)
@@ -3490,7 +3494,11 @@ function renderChart(history, widgetType = 'balance', cardPaydownData = null, la
                             color: chartTextColor,
                             maxTicksLimit: displayOpts.xAxisLimit,
                             maxRotation: 45,
-                            minRotation: 45
+                            minRotation: 45,
+                            callback: function(value) {
+                                const date = parseChartLabel(this.getLabelForValue(value));
+                                return date.toLocaleDateString();
+                            }
                         }
                     }
                 }, stackingEnabled)
