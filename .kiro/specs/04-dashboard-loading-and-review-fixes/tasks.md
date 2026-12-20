@@ -124,7 +124,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Test: the account counter reads `1 account` for one account and `2 accounts` for two.
   - _Requirements: R12.1, R12.2, R12.3_
 
-- [ ] 13. Stop logging data to the browser console
+- [x] 13. Stop logging data to the browser console
   - Agent: `frontend-dev` · Depends on: 8, 12
   - Scope: `static/app.js`, `static/dashboard.js`, one new test file under `static/`
   - Acceptance:
