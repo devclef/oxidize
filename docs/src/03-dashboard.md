@@ -2,6 +2,14 @@
 
 The dashboard (`/dashboard`) is your customizable financial overview. It displays widgets -- individual chart cards that show balance history, earned/spent data, and more.
 
+## Dashboard addresses
+
+Each dashboard has its own address: `/dashboard?d=<id>`. Opening that address
+selects the dashboard. Switching dashboards updates the address, and the
+browser's **Back** and **Forward** buttons move between them. An unknown id
+falls back to your stored dashboard, or the first dashboard if there is no
+stored one.
+
 ## Widgets
 
 ### Adding Widgets

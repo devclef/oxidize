@@ -107,12 +107,20 @@ async function fetchDashboards() {
 
 async function loadDashboards() {
     dashboardsCache = await fetchDashboards();
-    // Restore or pick default
+    // A valid ?d= id wins over the stored dashboard; an unknown or missing
+    // id falls back to the stored dashboard, then the first one.
+    const requested = new URLSearchParams(location.search).get('d');
     const saved = localStorage.getItem('oxidize_current_dashboard');
-    if (saved && dashboardsCache.find(d => d.id === saved)) {
+    if (requested && dashboardsCache.find(d => d.id === requested)) {
+        currentDashboardId = requested;
+    } else if (saved && dashboardsCache.find(d => d.id === saved)) {
         currentDashboardId = saved;
     } else if (dashboardsCache.length > 0) {
         currentDashboardId = dashboardsCache[0].id;
+    }
+    if (currentDashboardId) {
+        // Give the initial history entry an address too, so Back returns here.
+        history.replaceState(null, '', dashboardAddress(currentDashboardId));
     }
     renderNavDropdown();
 }
@@ -137,11 +145,22 @@ function renderNavDropdown() {
     }
 }
 
-async function switchDashboard(id) {
+function dashboardAddress(id) {
+    const url = new URL(location.href);
+    url.searchParams.set('d', id);
+    return url.pathname + url.search + url.hash;
+}
+
+async function switchDashboard(id, { pushHistory = true } = {}) {
     if (id === currentDashboardId) { closeNavDropdown(); return; }
     currentDashboardId = id;
     localStorage.setItem('oxidize_current_dashboard', id);
     closeNavDropdown();
+
+    if (pushHistory) {
+        history.pushState(null, '', dashboardAddress(id));
+    }
+    renderNavDropdown();
 
     const current = dashboardsCache.find(d => d.id === id);
     const titleEl = document.getElementById('dashboard-title');
@@ -151,6 +170,13 @@ async function switchDashboard(id) {
     populateDashboardDateInputs();
     await renderDashboard();
 }
+
+window.addEventListener('popstate', () => {
+    const id = new URLSearchParams(location.search).get('d');
+    if (id && id !== currentDashboardId) {
+        switchDashboard(id, { pushHistory: false });
+    }
+});
 
 function closeNavDropdown() {
     const menu = document.getElementById('nav-dropdown-menu');
