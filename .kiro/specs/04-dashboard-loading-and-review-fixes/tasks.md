@@ -78,7 +78,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Nothing changes at widths above 600 px.
   - _Requirements: R7.1_
 
-- [ ] 8. Give each dashboard an address
+- [x] 8. Give each dashboard an address
   - Agent: `frontend-dev` · Depends on: 6
   - Scope: `static/dashboard.js`, `docs/src/03-dashboard.md`, one new test file under `static/`
   - Acceptance:
