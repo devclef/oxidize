@@ -52,7 +52,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Test: a budget's current-year dataset has the same base colour in the monthly chart and in the cumulative chart.
   - _Requirements: R4.1, R4.2_
 
-- [ ] 5. Dates on the Net Worth x-axis
+- [x] 5. Dates on the Net Worth x-axis
   - Agent: `frontend-dev` · Depends on: 1
   - Scope: `static/app.js`, `static/dashboard.js`, one new test file under `static/`
   - Acceptance:
