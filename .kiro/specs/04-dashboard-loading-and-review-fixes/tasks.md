@@ -69,7 +69,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - The Widget Builder's sankey preview still renders.
   - _Requirements: R6.1_
 
-- [ ] 7. Dashboard and settings fit a 390 px screen
+- [x] 7. Dashboard and settings fit a 390 px screen
   - Agent: `frontend-dev` · Depends on: 6
   - Scope: `static/style.css`, `static/dashboard.html`, `static/settings.html`, one new test file under `static/`
   - Acceptance:
