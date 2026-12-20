@@ -129,7 +129,7 @@ nothing else. When its PR merges, spec sync opens the task tickets as in step 2.
 A request it cannot specify gets a `requirements.md` with open questions and no
 tasks, so no tickets open.
 
-This needs the dispatcher from [devclef/agent-loop](https://github.com/devclef/agent-loop),
+This needs the dispatcher from [devclef/oompah](https://github.com/devclef/oompah),
 which also decides which harness writes the spec, which one does each role's
 work, where a ticket goes after repeated failures, and how a PR is approved.
 Its `routing.json` holds the defaults; labels on the ticket (`harness:<name>`,

@@ -4,7 +4,7 @@ about: Describe what you want; an agent writes the spec and the task tickets
 title: "Short summary of the feature"
 labels: ["agent:spec-author", "status:ready"]
 # Optional routing labels: harness:<name>, approval:auto|review|human,
-# fallback:<name>|none. Defaults are in devclef/agent-loop routing.json.
+# fallback:<name>|none. Defaults are in devclef/oompah routing.json.
 ---
 
 ## What I want
