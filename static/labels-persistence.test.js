@@ -17,96 +17,90 @@ const labelsUtils = readFileSync(path.resolve(root, 'static/labels-utils.js'), '
 
 const PANEL_CHOICES_KEY = 'oxidize.labels.panelChoices';
 
-// The real page script: the one inline script that opens with 'use strict'.
-// External script tags are dropped so the test controls what is loaded.
-const pageScript = html
-    .match(/<script>\s*'use strict';[\s\S]*?<\/script>/)[0]
-    .replace(/^<script>/, '')
-    .replace(/<\/script>$/, '');
-const pageHtml = html
-    .replace(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>/g, '')
-    .replace(/<script>[\s\S]*?<\/script>/g, '');
+// The real page, minus only its external <script src> tags. The inline page
+// script stays in the document and runs while JSDOM parses it; beforeParse
+// supplies the local scripts, storage and browser stubs it expects.
+const pageHtml = html.replace(
+    /<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>/g,
+    ''
+);
 
 describe('labels page panel persistence', () => {
     /**
-     * Loads the actual labels.html body in a fresh JSDOM with local ui.js and
+     * Loads the actual labels.html in a fresh JSDOM with local ui.js and
      * labels-utils.js injected, a fetch mock for every report endpoint, and an
      * optional pre-seeded panel-choices value. Returns the DOM, the requested
      * URLs and any runtime errors seen while the page booted.
      */
     async function runPage({ saved, raw } = {}) {
+        const fetched = [];
+        const errors = [];
         const virtualConsole = new VirtualConsole(); // swallow jsdom noise
         const dom = new JSDOM(pageHtml, {
             url: 'http://localhost/labels',
             runScripts: 'dangerously',
             virtualConsole,
+            beforeParse(win) {
+                if (raw !== undefined) {
+                    win.localStorage.setItem(PANEL_CHOICES_KEY, raw);
+                } else if (saved !== undefined) {
+                    win.localStorage.setItem(PANEL_CHOICES_KEY, JSON.stringify(saved));
+                }
+                win.addEventListener('error', (e) => errors.push(e.message));
+
+                const json = (body) => Promise.resolve({
+                    ok: true,
+                    status: 200,
+                    json: () => Promise.resolve(body),
+                });
+                win.fetch = (url) => {
+                    const u = String(url);
+                    fetched.push(u);
+                    const pathname = new URL(u, 'http://localhost').pathname;
+                    if (pathname === '/api/labels') {
+                        return json([
+                            { id: 'l1', name: 'Needs', description: '', color: '#111111', entries: [] },
+                            { id: 'l2', name: 'Wants', description: '', color: '#222222', entries: [] },
+                        ]);
+                    }
+                    if (pathname === '/api/categories/list') return json([]);
+                    if (pathname === '/api/budgets/list') {
+                        return json([
+                            { id: 'b1', name: 'Food' },
+                            { id: 'b2', name: 'Rent' },
+                        ]);
+                    }
+                    if (pathname === '/api/labels/budget-composition') {
+                        return json({ currency_symbol: '$', total: 0, labeled: 0, parts: [], by_category: [] });
+                    }
+                    if (pathname === '/api/labels/spend') return json([]);
+                    if (pathname === '/api/labels/unlabeled-categories') {
+                        return json({
+                            currency_symbol: '$', total: 0, unlabeled: 0, uncategorized: 0, categories: [],
+                        });
+                    }
+                    if (pathname === '/api/labels/transactions') {
+                        return json({ currency_symbol: '$', count: 0, total: 0, transactions: [] });
+                    }
+                    return json({});
+                };
+                win.Chart = class {
+                    constructor(el, config) {
+                        this.el = el;
+                        this.config = config;
+                        this.options = (config && config.options) || {};
+                    }
+                    destroy() {}
+                };
+
+                // Stand in for the dropped <script src> tags, in page order.
+                win.eval(ui);
+                win.OxiUI.createPieChart = () => ({ destroy() {} });
+                win.eval(labelsUtils);
+            },
         });
         const win = dom.window;
         const doc = win.document;
-
-        const errors = [];
-        win.addEventListener('error', (e) => errors.push(e.message));
-
-        if (raw !== undefined) {
-            win.localStorage.setItem(PANEL_CHOICES_KEY, raw);
-        } else if (saved !== undefined) {
-            win.localStorage.setItem(PANEL_CHOICES_KEY, JSON.stringify(saved));
-        }
-
-        const fetched = [];
-        const json = (body) => Promise.resolve({
-            ok: true,
-            status: 200,
-            json: () => Promise.resolve(body),
-        });
-        win.fetch = (url) => {
-            const u = String(url);
-            fetched.push(u);
-            const pathname = new URL(u, 'http://localhost').pathname;
-            if (pathname === '/api/labels') {
-                return json([
-                    { id: 'l1', name: 'Needs', description: '', color: '#111111', entries: [] },
-                    { id: 'l2', name: 'Wants', description: '', color: '#222222', entries: [] },
-                ]);
-            }
-            if (pathname === '/api/categories/list') return json([]);
-            if (pathname === '/api/budgets/list') {
-                return json([
-                    { id: 'b1', name: 'Food' },
-                    { id: 'b2', name: 'Rent' },
-                ]);
-            }
-            if (pathname === '/api/labels/budget-composition') {
-                return json({ currency_symbol: '$', total: 0, labeled: 0, parts: [], by_category: [] });
-            }
-            if (pathname === '/api/labels/spend') return json([]);
-            if (pathname === '/api/labels/unlabeled-categories') {
-                return json({
-                    currency_symbol: '$', total: 0, unlabeled: 0, uncategorized: 0, categories: [],
-                });
-            }
-            if (pathname === '/api/labels/transactions') {
-                return json({ currency_symbol: '$', count: 0, total: 0, transactions: [] });
-            }
-            return json({});
-        };
-        win.Chart = class {
-            constructor(el, config) {
-                this.el = el;
-                this.config = config;
-                this.options = (config && config.options) || {};
-            }
-            destroy() {}
-        };
-
-        // Local files are evaluated in the page's own global, like the real
-        // <script> tags. The page script is evaluated last, after storage and
-        // fetch are in place, so init sees the seeded choices.
-        win.eval(ui);
-        win.OxiUI.createPieChart = () => ({ destroy() {} });
-        win.OxiUI.restylePieChart = () => {};
-        win.eval(labelsUtils);
-        win.eval(pageScript);
 
         // Let the async reference-data and report loads settle.
         await new Promise((r) => setTimeout(r, 25));
