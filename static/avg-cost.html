@@ -123,12 +123,42 @@
     <script src="/static/ui.js"></script>
     <script>
     const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const STORAGE_KEY = 'oxidize.avg-cost';
     let allBudgetsData = [];
     let sortField = 'avg';
     let sortAsc = false;
     let navMonth = null;   // 1-12, for Previous Year Same Month navigation
     let navYear = null;    // target year for comparison
     let lastAvgCostData = null;  // cache last response for re-render
+
+    // Persistence (R9.1): one localStorage key holding the last selection --
+    // budget names, account ids, calc mode and months -- like reimbursements.html.
+    // Saved entries that no longer exist are ignored on restore.
+    function loadState() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                const saved = JSON.parse(raw);
+                if (saved && typeof saved === 'object') return saved;
+            }
+        } catch (e) {
+            console.warn('Failed to load avg cost settings:', e);
+        }
+        return null;
+    }
+
+    function saveState() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                budget_names: Array.from(document.querySelectorAll('.budget-cb:checked'), cb => cb.dataset.name),
+                account_ids: Array.from(document.querySelectorAll('.account-cb:checked'), cb => cb.value),
+                mode: document.querySelector('input[name="calc-mode"]:checked').value,
+                months: document.getElementById('months-select').value
+            }));
+        } catch (e) {
+            console.warn('Failed to save avg cost settings:', e);
+        }
+    }
 
     function formatCurrency(amount) {
         return OxiUI.formatCurrency(amount);
@@ -155,7 +185,11 @@
                 return;
             }
 
-            renderCheckItems(container, budgets, 'budget-cb', 'b');
+            // R9.3: list the budgets in name order.
+            const sorted = budgets.slice().sort((a, b) => a.name.localeCompare(b.name));
+            renderCheckItems(container, sorted, 'budget-cb', 'b');
+            container.querySelectorAll('.budget-cb').forEach(cb =>
+                cb.addEventListener('change', saveState));
         } catch (e) {
             document.getElementById('budget-list').innerHTML =
                 '<div class="error">Failed to load budgets: ' + e.message + '</div>';
@@ -181,6 +215,8 @@
             }
 
             renderCheckItems(container, accounts, 'account-cb', 'a');
+            container.querySelectorAll('.account-cb').forEach(cb =>
+                cb.addEventListener('change', saveState));
         } catch (e) {
             document.getElementById('account-list').innerHTML =
                 '<div class="error">Failed to load accounts: ' + e.message + '</div>';
@@ -200,6 +236,24 @@
     function updateMonthLabel() {
         const label = MONTH_NAMES[(navMonth - 1) % 12] + ' ' + navYear;
         document.getElementById('month-label').textContent = label;
+    }
+
+    // Shows/hides the months field and month nav for a calc-mode radio, with
+    // the same navMonth/navYear defaults the radio's change handler applies.
+    function applyCalcModeUI(radio) {
+        const monthsField = document.getElementById('months-field');
+        const monthNavField = document.getElementById('month-nav-field');
+        monthsField.style.display = radio.value === 'last_n_months' ? 'flex' : 'none';
+        if (radio.value === 'previous_year_same_month') {
+            monthNavField.style.display = 'flex';
+            // Default to current month of previous year
+            const now = new Date();
+            navMonth = now.getMonth() + 1; // 1-12
+            navYear = now.getFullYear() - 1;
+            updateMonthLabel();
+        } else {
+            monthNavField.style.display = 'none';
+        }
     }
 
     async function computeAvgCost() {
@@ -253,6 +307,43 @@
             errorContainer.textContent = 'Failed to compute: ' + e.message;
             errorContainer.style.display = 'block';
             resultsSection.style.display = 'none';
+        }
+    }
+
+    // Restores the saved selection once both lists have rendered (R9.1): ticks
+    // budgets whose name and accounts whose id still exist (saved entries with
+    // no matching checkbox are ignored), applies the saved mode and months, and
+    // loads the report once when any budget ends up ticked. With nothing saved
+    // the page behaves exactly as before.
+    function restoreSavedSelection() {
+        const saved = loadState();
+        if (!saved) return;
+
+        if (Array.isArray(saved.budget_names)) {
+            const savedNames = new Set(saved.budget_names);
+            document.querySelectorAll('.budget-cb').forEach(cb => {
+                if (savedNames.has(cb.dataset.name)) cb.checked = true;
+            });
+        }
+        if (Array.isArray(saved.account_ids)) {
+            const savedIds = new Set(saved.account_ids);
+            document.querySelectorAll('.account-cb').forEach(cb => {
+                if (savedIds.has(cb.value)) cb.checked = true;
+            });
+        }
+        if (saved.mode === 'last_n_months' || saved.mode === 'previous_year_same_month') {
+            const radio = document.querySelector('input[name="calc-mode"][value="' + saved.mode + '"]');
+            if (radio) {
+                radio.checked = true;
+                applyCalcModeUI(radio);
+            }
+        }
+        if (saved.months !== undefined && saved.months !== null) {
+            document.getElementById('months-select').value = saved.months;
+        }
+
+        if (document.querySelectorAll('.budget-cb:checked').length > 0) {
+            computeAvgCost();
         }
     }
 
@@ -326,36 +417,31 @@
         }
 
         // Mode toggle: show/hide months field and month nav
-        const monthsField = document.getElementById('months-field');
-        const monthNavField = document.getElementById('month-nav-field');
-        const now = new Date();
         document.querySelectorAll('input[name="calc-mode"]').forEach(radio => {
             radio.addEventListener('change', () => {
-                monthsField.style.display = radio.value === 'last_n_months' ? 'flex' : 'none';
-                if (radio.value === 'previous_year_same_month') {
-                    monthNavField.style.display = 'flex';
-                    // Default to current month of previous year
-                    navMonth = now.getMonth() + 1; // 1-12
-                    navYear = now.getFullYear() - 1;
-                    updateMonthLabel();
-                } else {
-                    monthNavField.style.display = 'none';
-                }
+                applyCalcModeUI(radio);
+                saveState();
             });
         });
+
+        monthsSelect.addEventListener('change', saveState);
 
         // Select/deselect all
         document.getElementById('select-all-budgets').addEventListener('click', () => {
             document.querySelectorAll('.budget-cb').forEach(cb => cb.checked = true);
+            saveState();
         });
         document.getElementById('deselect-all-budgets').addEventListener('click', () => {
             document.querySelectorAll('.budget-cb').forEach(cb => cb.checked = false);
+            saveState();
         });
         document.getElementById('select-all-accounts').addEventListener('click', () => {
             document.querySelectorAll('.account-cb').forEach(cb => cb.checked = true);
+            saveState();
         });
         document.getElementById('deselect-all-accounts').addEventListener('click', () => {
             document.querySelectorAll('.account-cb').forEach(cb => cb.checked = false);
+            saveState();
         });
 
         // Compute button
@@ -404,9 +490,8 @@
             }
         });
 
-        // Load data
-        loadBudgets();
-        loadAccounts();
+        // Load data; restore the saved selection once both lists rendered (R9.1)
+        Promise.all([loadBudgets(), loadAccounts()]).then(restoreSavedSelection);
     });
     </script>
 </body>
