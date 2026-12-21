@@ -1,9 +1,8 @@
 name: pr-policy
 
-# Enforces the agent workflow rules on every PR to main:
-# linked issue, exactly one agent label, changed paths inside that agent's
-# ownership (.github/agents.json), and size limits. PRs labelled "owner"
-# (human bootstrap changes) are exempt from the agent rules.
+# Enforces the agent loop's rules on every PR to main: linked issue, exactly
+# one agent label, changed paths inside that agent's ownership
+# (.github/agents.json) and the size limit. PRs labelled "owner" are exempt.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
@@ -18,14 +17,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # The rules come from the PR's base, never from the PR itself.
       - uses: actions/checkout@v7
         with:
-          # Policy code always comes from main, never from the PR.
           ref: ${{ github.event.pull_request.base.sha }}
-          fetch-depth: 0
+          sparse-checkout: .github/agents.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v7
+        with:
+          repository: devclef/oompah
+          path: .oompah
       - name: Check policy
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-        run: python3 tools/dispatcher/pr_policy.py
+        run: python3 .oompah/tools/pr_policy.py .github/agents.json

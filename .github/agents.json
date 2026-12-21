@@ -22,6 +22,11 @@
       ".kiro/specs/**"
     ]
   },
+  "owner_only": [
+    "tools/agents/**",
+    "tools/dispatcher/**",
+    "tools/hooks/**"
+  ],
   "exclude_from_size": [
     "Cargo.lock",
     "package-lock.json"
