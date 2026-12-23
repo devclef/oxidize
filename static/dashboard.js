@@ -1,6 +1,10 @@
 const DASHBOARD_WIDGETS_KEY = 'oxidize_dashboard_widgets';
 const SAVED_LISTS_KEY = 'firefly_saved_account_lists';
 let widgetCharts = {};
+// Id of the widget shown expanded over the page (in memory only, never saved)
+let expandedWidgetId = null;
+// Elements made inert while a widget is expanded
+let expandedInertEls = [];
 let widgetSankeyData = {};
 let widgetDatasetVisibility = {};
 let widgetsCache = [];
@@ -3653,6 +3657,7 @@ function buildWidgetCardHtml(widget, context) {
                 <div class="widget-header">
                     <span class="widget-title">${escapeHtml(widget.name)}</span>
                     <div class="widget-actions">
+                        <button class="expand-btn" aria-expanded="false" title="Expand widget" onclick="toggleWidgetExpanded('${widget.id}')">⤢ Expand</button>
                         <button class="refresh-btn" onclick="refreshWidget('${widget.id}')">⟳ Refresh</button>
                         <button class="settings-toggle" onclick="toggleWidgetSettings('${widget.id}')">▼ Settings</button>
                         <button onclick="deleteWidget('${widget.id}')">Delete</button>
@@ -3913,7 +3918,104 @@ function wireWidgetDateRangeControls(widget) {
     });
 }
 
+// ── Expanded widget ──────────────────────────────────────────────────
+// The card is expanded in place (a CSS class makes it position: fixed), so
+// its ids, chart, listeners and unsaved settings inputs all survive.
+
+function widgetCardEl(id) {
+    return document.querySelector(`.widget[data-widget-id="${id}"]`);
+}
+
+function fitWidgetChart(id) {
+    widgetCharts[id]?.resize();
+}
+
+function toggleWidgetExpanded(id) {
+    if (expandedWidgetId === id) collapseWidget();
+    else expandWidget(id);
+}
+
+// Escape closes the expanded widget, unless an OxiUI dialog is open: the
+// dialog's own handler may run before (defaultPrevented) or after this one
+function onExpandedWidgetKeydown(e) {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    const dialogOpen = Array.from(document.querySelectorAll('.modal-overlay'))
+        .some(el => el.style.display !== 'none');
+    if (dialogOpen) return;
+    e.preventDefault();
+    collapseWidget();
+}
+
+function expandWidget(id) {
+    if (expandedWidgetId !== null) collapseWidget();
+    const card = widgetCardEl(id);
+    if (!card) return;
+
+    // Keep the card's place in the grid so the page behind does not reflow.
+    // Not a .widget: updateWidgetOrder collects .widget elements.
+    const placeholder = document.createElement('div');
+    placeholder.className = 'widget-expanded-placeholder';
+    placeholder.style.gridColumn = getComputedStyle(card).gridColumn;
+    placeholder.style.height = card.offsetHeight + 'px';
+    card.parentNode.insertBefore(placeholder, card);
+
+    card.classList.add('widget-expanded');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-label', card.querySelector('.widget-title')?.textContent || '');
+
+    const backdrop = document.createElement('div');
+    backdrop.className = 'widget-expanded-backdrop';
+    backdrop.addEventListener('click', collapseWidget);
+    document.body.appendChild(backdrop);
+    document.body.classList.add('has-expanded-widget');
+
+    expandedInertEls = Array.from(document.querySelectorAll('.nav, .dashboard-header, .dashboard-grid .widget'))
+        .filter(el => el !== card && !el.hasAttribute('inert'));
+    expandedInertEls.forEach(el => el.setAttribute('inert', ''));
+
+    const btn = card.querySelector('.expand-btn');
+    if (btn) {
+        btn.textContent = '✕ Close';
+        btn.setAttribute('aria-expanded', 'true');
+        btn.title = 'Close (Esc)';
+    }
+
+    expandedWidgetId = id;
+    document.addEventListener('keydown', onExpandedWidgetKeydown);
+    fitWidgetChart(id);
+}
+
+function collapseWidget() {
+    if (expandedWidgetId === null) return;
+    const id = expandedWidgetId;
+    expandedWidgetId = null;
+    document.removeEventListener('keydown', onExpandedWidgetKeydown);
+    document.querySelectorAll('.widget-expanded-backdrop, .widget-expanded-placeholder').forEach(el => el.remove());
+    document.body.classList.remove('has-expanded-widget');
+    expandedInertEls.forEach(el => el.removeAttribute('inert'));
+    expandedInertEls = [];
+    document.querySelectorAll('.widget-expanded').forEach(card => {
+        card.classList.remove('widget-expanded');
+        card.removeAttribute('role');
+        card.removeAttribute('aria-modal');
+        card.removeAttribute('aria-label');
+    });
+    const btn = widgetCardEl(id)?.querySelector('.expand-btn');
+    if (btn) {
+        btn.textContent = '⤢ Expand';
+        btn.setAttribute('aria-expanded', 'false');
+        btn.title = 'Expand widget';
+    }
+    fitWidgetChart(id);
+    btn?.focus({ preventScroll: true });
+}
+
+// Name used in the task plan for the same action
+const closeExpandedWidget = collapseWidget;
+
 async function renderDashboard() {
+    collapseWidget();
     const container = document.getElementById('dashboard-container');
     const widgets = await getWidgetsForDashboard(currentDashboardId);
 
@@ -3975,6 +4077,9 @@ async function renderDashboard() {
     if (dashboardGrid && !dashboardLocked && typeof Sortable !== 'undefined') {
         dashboardGrid._sortable = Sortable.create(dashboardGrid, {
             animation: 150,
+            // The expanded widget cannot be dragged; its buttons still work
+            filter: '.widget-expanded',
+            preventOnFilter: false,
             ghostClass: 'sortable-ghost',
             chosenClass: 'sortable-chosen',
             dragClass: 'sortable-drag',
@@ -3999,9 +4104,12 @@ async function renderDashboard() {
             if (!chartContainer) return;
 
             interact(chartContainer).resizable({
-                edges: { bottom: true, left: false, right: false, top: false },
+                // Only the handle resizes; it is hidden while expanded
+                edges: { bottom: '.widget-chart-resize-handle', left: false, right: false, top: false },
                 listeners: {
                     move: function(event) {
+                        // The expanded size is not a chart height to keep
+                        if (expandedWidgetId === widget.id) return;
                         const newHeight = Math.round(event.rect.height);
                         const clampedHeight = Math.max(150, Math.min(800, newHeight));
                         event.target.style.height = clampedHeight + 'px';
@@ -4022,6 +4130,8 @@ async function renderDashboard() {
                 ],
                 inertia: false,
                 onend: function(event) {
+                    // Never save the expanded height
+                    if (expandedWidgetId === widget.id) return;
                     const newHeight = Math.round(event.target.getBoundingClientRect().height);
                     const clampedHeight = Math.max(150, Math.min(800, newHeight));
                     event.target.style.height = clampedHeight + 'px';
@@ -4174,6 +4284,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                     dashboardGrid._sortable = Sortable.create(dashboardGrid, {
                         animation: 150,
+                        filter: '.widget-expanded',
+                        preventOnFilter: false,
                         ghostClass: 'sortable-ghost',
                         chosenClass: 'sortable-chosen',
                         dragClass: 'sortable-drag',
