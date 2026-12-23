@@ -59,6 +59,9 @@ Each widget has inline controls:
 | **Delete** | Remove permanently |
 | **Refresh** | Fetch fresh data from Firefly III (bypasses cache) |
 | **Drag** | Reorder on the grid |
+| **Expand** | Show the widget large, over the rest of the page |
+
+To close an expanded widget, press **Escape**, click **Close**, or click outside the widget. Expanding does not change the widget's saved size.
 
 Widgets are displayed in a responsive CSS grid. Each widget can be 6 columns (half-width) or 12 columns (full-width).
 
