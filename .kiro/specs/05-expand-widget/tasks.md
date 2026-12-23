@@ -43,7 +43,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - The number in `CACHE_NAME` in `static/sw.js` is one higher.
   - _Requirements: R3.1, R5.1, R5.2_
 
-- [ ] 3. Redraw Sankey widgets when the theme changes
+- [x] 3. Redraw Sankey widgets when the theme changes
   - Agent: `frontend-dev` · Depends on: 2
   - Scope: `static/dashboard.js`, `static/sw.js`, one new test file `static/sankey-widget-theme.test.js`
   - Acceptance:
