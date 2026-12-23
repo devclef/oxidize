@@ -42,3 +42,14 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - Every test in `static/sankey-widget-height.test.js` still passes unchanged.
     - The number in `CACHE_NAME` in `static/sw.js` is one higher.
   - _Requirements: R3.1, R5.1, R5.2_
+
+- [ ] 3. Redraw Sankey widgets when the theme changes
+  - Agent: `frontend-dev` · Depends on: 2
+  - Scope: `static/dashboard.js`, `static/sw.js`, one new test file `static/sankey-widget-theme.test.js`
+  - Acceptance:
+    - Test: with a rendered sankey widget of `chart_height` 300, dispatching a `themeChanged` event on `window` throws nothing, calls `OxiSankey.render` once for that widget, leaves exactly one svg with height 300 in its container, and makes no `fetch` call.
+    - Test: when the widget is expanded and its `.widget-chart` has `clientHeight` 700, the same event draws the svg at height 700.
+    - Test: an entry in `widgetSankeyData` whose widget is not on the current dashboard is skipped without an error.
+    - `renderSankeyChart` no longer appears in `static/dashboard.js`.
+    - The number in `CACHE_NAME` in `static/sw.js` is one higher.
+  - _Requirements: R6.1_

@@ -125,17 +125,27 @@ space changes. `renderSankeyWidget` passes `widget.chart_height || 300`.
   `widget.chart_height || 300`. `renderSankeyWidget` uses it, and calls it when
   it draws, after the response arrives, because the widget can be expanded or
   closed while the request runs.
-- Extend `fitWidgetChart(id)`: if `widgetSankeyData[id]` exists, the widget in
-  `widgetsCache` has type `sankey`, and `OxiSankey` is defined, empty
-  `#<id>-sankey` and call `OxiSankey.render` on it with the stored data, the
-  `#sankey-tooltip` element and `sankeyWidgetHeight(widget)`. Empty the
-  container before measuring, so the old SVG cannot hold the height up. No
-  request is made.
+- Add `redrawSankeyWidget(id)`: if `widgetSankeyData[id]` exists, the widget in
+  `widgetsCache` has type `sankey`, `#<id>-sankey` is in the page, and
+  `OxiSankey` is defined, empty `#<id>-sankey` and call `OxiSankey.render` on it
+  with the stored data, the `#sankey-tooltip` element and
+  `sankeyWidgetHeight(widget)`; otherwise do nothing. Empty the container before
+  measuring, so the old SVG cannot hold the height up. No request is made.
+- `fitWidgetChart(id)` also calls `redrawSankeyWidget(id)`.
 - `toggleWidgetSettings(id)` calls `fitWidgetChart(id)` at its end when `id` is
   the expanded widget. `updateWidgetDateRange` needs nothing: it closes the
   panel before it renders.
 - `expandWidget` adds a window `resize` listener that calls
   `fitWidgetChart(expandedWidgetId)`; `collapseWidget` removes it.
+
+## Sankey theme colours (R6)
+
+`OxiSankey.render` reads the theme colours when it draws. In
+`updateWidgetChartsTheme`, replace the loop that calls the missing
+`renderSankeyChart` with
+`Object.keys(widgetSankeyData).forEach(redrawSankeyWidget)`. Data left over from
+another dashboard is skipped by the checks in `redrawSankeyWidget`. The Chart.js
+part of the function does not change.
 
 ## Service worker
 

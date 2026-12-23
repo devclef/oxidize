@@ -60,6 +60,14 @@ one widget, work with it, press Escape, and it is back where it was.
 - R5.2 It stays fitted to its card when it is refreshed, when its settings
   panel opens or closes, and when the window is resized while it is expanded.
 
+## R6 Sankey widgets follow the theme
+
+- R6.1 Switching between light and dark redraws every Sankey widget on the
+  dashboard in the new theme's colours, at its current height, without
+  requesting its data again. Today `updateWidgetChartsTheme` in
+  `static/dashboard.js` calls `renderSankeyChart`, a function that does not
+  exist, so the switch throws an error and the diagram keeps the old colours.
+
 ## Out of scope
 
 - The Widget Builder preview and the charts on the other pages.
