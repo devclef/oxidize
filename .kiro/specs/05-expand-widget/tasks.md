@@ -11,7 +11,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
   Say in the PR description how you checked.
 - Read `requirements.md` and `design.md` in this folder first.
 
-- [ ] 1. Expand a dashboard widget and close it with Escape
+- [x] 1. Expand a dashboard widget and close it with Escape
   - Agent: `frontend-dev` · Depends on: none
   - Scope: `static/dashboard.js`, `static/style.css`, `static/sw.js`, `docs/src/03-dashboard.md`, one new test file `static/dashboard-widget-expand.test.js`
   - Acceptance:
