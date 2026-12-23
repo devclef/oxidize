@@ -19,6 +19,7 @@
     --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
     --shadow-md: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
     --shadow-hover: 0 6px 16px rgba(15, 23, 42, 0.08), 0 2px 4px rgba(15, 23, 42, 0.04);
+    --backdrop-bg: rgba(0, 0, 0, 0.4);
     --accent-color: #0f766e;
     --accent-hover: #115e59;
     --accent-light: #e6f4f1;
@@ -1171,6 +1172,7 @@ button:hover {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
     padding: var(--space-3) var(--space-4);
     background: var(--border-light);
     border-bottom: 1px solid var(--border-color);
@@ -1274,6 +1276,51 @@ button:hover {
     border-top: 1px solid var(--border-color);
     font-size: 12px;
     color: var(--text-muted);
+}
+
+/* ── Expanded widget ─────────────────────────────────────────────────── */
+/* Above .nav (50), below #sankey-tooltip (100), .modal-overlay (1000) and
+   .toast-container (2000) */
+.widget.widget-expanded {
+    position: fixed;
+    inset: var(--space-6);
+    z-index: 95;
+    box-shadow: var(--shadow-hover);
+}
+
+.widget-expanded-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: var(--backdrop-bg);
+}
+
+body.has-expanded-widget {
+    overflow: hidden;
+}
+
+.widget-expanded .widget-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* !important beats the inline height; the inline values stay, so closing
+   restores the normal size exactly */
+.widget-expanded .widget-chart {
+    flex: 1 1 0;
+    height: auto !important;
+    min-height: 240px !important;
+}
+
+.widget-expanded .widget-settings {
+    max-height: 40vh;
+    overflow-y: auto;
+}
+
+.widget-expanded .widget-chart-resize-handle {
+    display: none;
 }
 
 .widget-accounts {
@@ -4151,5 +4198,10 @@ button:focus-visible,
     .setting-checks {
         display: flex;
         flex-wrap: wrap;
+    }
+
+    .widget.widget-expanded {
+        inset: 0;
+        border-radius: 0;
     }
 }
