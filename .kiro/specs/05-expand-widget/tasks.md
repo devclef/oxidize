@@ -30,7 +30,7 @@ Each task is one GitHub issue, worked by one agent, and leaves `main` passing
     - `docs/src/03-dashboard.md` lists **Expand** in the "Managing Widgets" table and says that Escape, **Close** or a click outside the widget closes it, and that the saved size does not change.
   - _Requirements: R1.1, R1.2, R1.3, R1.4, R1.5, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3, R3.4, R3.5, R4.1, R4.2_
 
-- [ ] 2. Fit Sankey widgets to the expanded view
+- [x] 2. Fit Sankey widgets to the expanded view
   - Agent: `frontend-dev` · Depends on: 1
   - Scope: `static/dashboard.js`, `static/sw.js`, one new test file `static/sankey-widget-expand.test.js`
   - Acceptance:
