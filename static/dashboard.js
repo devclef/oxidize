@@ -835,9 +835,8 @@ function updateWidgetChartsTheme(theme) {
     });
 
     // Sankey widgets are D3 SVGs that capture theme colors at render time; redraw them.
-    Object.entries(widgetSankeyData).forEach(([widgetId, data]) => {
-        const container = document.getElementById(`${widgetId}-sankey`);
-        if (container) renderSankeyChart(container, data);
+    Object.keys(widgetSankeyData).forEach((widgetId) => {
+        redrawSankeyWidget(widgetId);
     });
 }
 
