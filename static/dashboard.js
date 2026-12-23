@@ -913,6 +913,8 @@ function toggleWidgetSettings(id) {
     } else {
         settingsEl.style.display = 'none';
     }
+    // The panel takes space from the chart in the expanded card
+    if (id === expandedWidgetId) fitWidgetChart(id);
 }
 
 // Apply the values of a widget's settings panel to the widget object
@@ -1784,9 +1786,10 @@ async function renderSankeyWidget(widget, canvasId, allGroups, effectiveStart, e
         if (!response.ok) throw new Error('HTTP ' + response.status);
         const data = await response.json();
         widgetSankeyData[widget.id] = data;
+        // Measured now: the widget may have been expanded or closed meanwhile
         OxiSankey.render(sankeyDiv, data, {
             tooltip: document.getElementById('sankey-tooltip'),
-            height: widget.chart_height || 300
+            height: sankeyWidgetHeight(widget)
         });
     } catch (e) {
         if (errorDiv) errorDiv.textContent = 'Failed to load Sankey data: ' + e.message;
@@ -3926,8 +3929,38 @@ function widgetCardEl(id) {
     return document.querySelector(`.widget[data-widget-id="${id}"]`);
 }
 
+// Height to draw a Sankey at: the expanded card's chart area, else the saved height
+function sankeyWidgetHeight(widget) {
+    if (expandedWidgetId === widget.id) {
+        const h = widgetCardEl(widget.id)?.querySelector('.widget-chart')?.clientHeight || 0;
+        if (h > 0) return h;
+    }
+    return widget.chart_height || 300;
+}
+
+// Draw a Sankey again from its stored data (no request), e.g. after its space changed
+function redrawSankeyWidget(id) {
+    const data = widgetSankeyData[id];
+    if (!data) return;
+    const widget = widgetsCache.find(w => w.id === id);
+    if (!widget || widget.widget_type !== 'sankey') return;
+    const container = document.getElementById(`${id}-sankey`);
+    if (!container || typeof OxiSankey === 'undefined') return;
+    // Empty first so the old SVG cannot hold the height up while measuring
+    container.innerHTML = '';
+    OxiSankey.render(container, data, {
+        tooltip: document.getElementById('sankey-tooltip'),
+        height: sankeyWidgetHeight(widget)
+    });
+}
+
 function fitWidgetChart(id) {
     widgetCharts[id]?.resize();
+    redrawSankeyWidget(id);
+}
+
+function onExpandedWidgetResize() {
+    if (expandedWidgetId !== null) fitWidgetChart(expandedWidgetId);
 }
 
 function toggleWidgetExpanded(id) {
@@ -3983,6 +4016,7 @@ function expandWidget(id) {
 
     expandedWidgetId = id;
     document.addEventListener('keydown', onExpandedWidgetKeydown);
+    window.addEventListener('resize', onExpandedWidgetResize);
     fitWidgetChart(id);
 }
 
@@ -3991,6 +4025,7 @@ function collapseWidget() {
     const id = expandedWidgetId;
     expandedWidgetId = null;
     document.removeEventListener('keydown', onExpandedWidgetKeydown);
+    window.removeEventListener('resize', onExpandedWidgetResize);
     document.querySelectorAll('.widget-expanded-backdrop, .widget-expanded-placeholder').forEach(el => el.remove());
     document.body.classList.remove('has-expanded-widget');
     expandedInertEls.forEach(el => el.removeAttribute('inert'));
