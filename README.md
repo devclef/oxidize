@@ -32,7 +32,7 @@ A lightweight Rust web dashboard for [Firefly III](https://firefly-iii.org/). Ox
 
 ### Prerequisites
 
-- [Rust](https://rustup.rs/) (1.88+; the Docker image builds with 1.94)
+- [Rust](https://rustup.rs/) (1.95 or newer; tokio 1.55 needs it)
 - A running Firefly III instance with API access
 
 ### PWA (install on Android)
