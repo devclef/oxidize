@@ -2,6 +2,7 @@
 name = "oxidize"
 version = "0.11.0"
 edition = "2021"
+rust-version = "1.95"
 
 [dependencies]
 # http2 is left out: the server only speaks plain HTTP/1, and it pulls in the
